@@ -190,16 +190,15 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <p>精神科職能治療・實證新知與政策資料庫｜臨床實證轉譯 × 居家衛教推廣</p>
-      <p class="footer-note">本系統支援 localStorage 10 分鐘自動快取，資料即時同步自 Google Sheets。</p>
     </div>
   </footer>
 
-  <!-- 衛教 QR Code 原生 Dialog 彈窗 -->
+  <!-- 衛教 / 原文 QR Code 原生 Dialog 彈窗 -->
   <dialog id="qr-dialog" class="qr-dialog" closedby="any" aria-labelledby="qr-dialog-title">
     <div class="qr-dialog-surface">
       <header class="qr-dialog-header">
         <div>
-          <span class="qr-dialog-badge">家屬 / 病友手機掃描衛教</span>
+          <span id="qr-dialog-badge" class="qr-dialog-badge">家屬 / 病友手機掃描衛教</span>
           <h1 id="qr-dialog-title" class="qr-dialog-title">衛教 QR Code</h1>
         </div>
         <form method="dialog">
@@ -212,12 +211,12 @@
       <div class="qr-dialog-body">
         <p id="qr-article-title" class="qr-article-title"></p>
 
-        <div class="qr-mode-switch" role="group" aria-label="QR Code 內容模式">
-          <button type="button" id="qr-mode-link" class="qr-mode-btn active" data-mode="link">
-            文章 / 原文連結
+        <div class="qr-mode-switch" role="group" aria-label="QR Code 類型切換">
+          <button type="button" id="qr-mode-layperson" class="qr-mode-btn active" data-mode="layperson">
+            衛教 QR Code（白話單張）
           </button>
-          <button type="button" id="qr-mode-summary" class="qr-mode-btn" data-mode="summary">
-            白話衛教重點文字
+          <button type="button" id="qr-mode-pubmed" class="qr-mode-btn" data-mode="pubmed">
+            原文 QR Code（PubMed）
           </button>
         </div>
 

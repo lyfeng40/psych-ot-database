@@ -840,9 +840,46 @@ select:focus-visible {
 }
 
 .habit-item {
+  display: grid;
+  grid-template-columns: 24px 1.6em 1fr;
+  align-items: start;
+  gap: 6px;
+}
+
+.habit-num {
+  font-weight: 700;
+  color: var(--tiffany-blue-dark);
+  text-align: right;
+  padding-right: 2px;
+  user-select: none;
+}
+
+/* 點項式編號清單（懸掛縮排：文字對齊文字，換行不跑到數字下方） */
+.numbered-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
   gap: 10px;
+}
+
+.numbered-item {
+  display: grid;
+  grid-template-columns: 1.6em 1fr;
+  align-items: start;
+  gap: 4px;
+}
+
+.numbered-idx {
+  font-weight: 700;
+  color: var(--morandi-green-dark);
+  user-select: none;
+}
+
+.numbered-text {
+  color: var(--text-primary);
+  min-width: 0;
 }
 
 .habit-checkbox {
@@ -1261,6 +1298,36 @@ dialog.qr-dialog::backdrop {
 
 .footer-note {
   color: var(--text-muted);
+}
+
+/* 單篇衛教閱讀模式（掃描衛教 QR Code 進入） */
+body.layperson-mode .nav-bar-wrap,
+body.layperson-mode .filter-bar,
+body.layperson-mode .header-actions #refresh-data-btn,
+body.layperson-mode #panel-policies,
+body.layperson-mode .portal-back-link {
+  display: none !important;
+}
+
+body.layperson-mode .bento-grid {
+  grid-template-columns: 1fr;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+body.layperson-mode .bento-card {
+  padding: 28px;
+  box-shadow: 0 14px 40px rgba(34, 52, 47, 0.1);
+}
+
+.layperson-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 760px;
+  margin: 0 auto 18px;
 }
 
 /* 手機版微調 */
