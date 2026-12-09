@@ -1,0 +1,1229 @@
+/**
+ * 精神科職能治療・實證新知與政策資料庫
+ * 純前端靜態應用（支援 GitHub Pages 部署）
+ */
+
+/* ==========================================================================
+   1. 設定區：支援 Google Sheets 公開端點 (SHEET_ID) 與 GAS Web App (GAS_API_URL)
+   ========================================================================== */
+// 方式 A：Google Sheets (OT_Knowledge_Base) 公開讀取端點（若已填寫 SHEET_ID 將優先使用）
+const SHEET_ID = '【貼上你的 OT_Knowledge_Base Google Sheet ID】';
+const SHEET_NAME = 'OT_Knowledge_Base';
+
+// 方式 B：Google Apps Script Web App JSON API
+const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxsbmELiXB8hG_xKzZvJEscRpJb5pR1cxAEYGY2KMfkKGZJT8sm6BAqO_xIWrNjSQmz5A/exec';
+
+// 預設分類篩選標籤
+const CORE_CATEGORY_FILTERS = [
+  '思覺失調/精神復健',
+  '失智/高齡長照 3.0',
+  '國際指引/期刊',
+  '國內衛福部/學會政策',
+];
+
+const CACHE_KEY = 'psych_ot_db_cache_v1';
+const CACHE_TTL_MS = 10 * 60 * 1000; // 10 分鐘 localStorage 快取
+const FONT_PREF_KEY = 'psych_ot_large_font_v1';
+const HABIT_STATE_KEY = 'psych_ot_habit_checks_v1';
+
+/* ==========================================================================
+   2. 應用程式狀態
+   ========================================================================== */
+const state = {
+  activeTab: 'evidence', // 'evidence' | 'policies'
+  evidence: [],
+  policies: [],
+  searchQuery: '',
+  selectedQuarter: 'all',
+  selectedTag: 'all',
+  cardViews: new Map(), // key: cardId, value: 'B' | 'A'
+  habitChecks: loadHabitChecks(),
+  isLoading: true,
+  qrContext: {
+    title: '',
+    url: '',
+    summaryText: '',
+    mode: 'link', // 'link' | 'summary'
+  },
+};
+
+/* ==========================================================================
+   3. 示範資料（僅於尚未設定 GAS_API_URL 時供預覽測試使用）
+   ========================================================================== */
+const DEMO_DATA = {
+  evidence: [
+    {
+      '日期': '2026-12-01',
+      '季度主題': 'Q1 認知執行',
+      '論文標題': '元認知策略訓練對思覺失調症門診個案執行功能與社區獨立生活能力之隨機對照試驗',
+      '期刊與發表時間': 'American Journal of Occupational Therapy (AJOT), 2026 Oct',
+      'PMID與原文連結': '39481205',
+      '軌道B_史考特白話衛教版': `【一分鐘職能教室】
+很多家屬常覺得：「他不是故意懶惰，為什麼出門買個東西總是忘東忘西、站在超商發呆？」其實這跟大腦的「總指揮官」（執行功能）當機有關。這篇最新研究發現，與其一直幫病友把事情做好，不如用「停、想、做、檢」四步驟的元認知對話，陪他自己想出解決辦法，大腦的規劃力在 8 週後真的會進步！
+
+【給家屬與病友的3個居家微習慣】
+1. 出門採買前，只寫「3 樣東西」的便利貼，讓病友自己決定先拿哪一樣。
+2. 遇到忘記或做錯時，先深呼吸不責備，改問：「我們下次可以怎麼提醒自己？」
+3. 每天睡前花 2 分鐘，一起勾選今天完成的一件小事，累積成功感。`,
+      '軌道A_臨床評讀版': `【PICO速覽】
+P：穩定門診思覺失調症成人 (n=76)｜I：每週 2 次、共 8 週之職能導向元認知策略訓練 (CO-OP 改良版)｜C：傳統認知復健電腦遊戲｜O：EFPT 執行功能表現測驗與社區自主量表顯著提升 (p < .01)。
+
+【治療師的犀利質疑】
+研究納入個案多為病識感較佳且具基本閱讀能力者，對於負性症狀顯著或急性期剛出院之個案，類化效果仍待驗證；此外追蹤期僅 3 個月，長期維持度尚不明確。
+
+【臨床轉化建議】
+建議於日間留院或社區復健中心團體中，將「目標—計畫—執行—檢核」口訣融入烹飪、記帳等真實生活情境，而非僅進行紙筆訓練。`,
+      '應用標籤': '執行功能, 思覺失調症, 居家練習, CO-OP',
+      '公開狀態': '公開',
+    },
+    {
+      '日期': '2026-11-18',
+      '季度主題': 'Q2 情緒感覺',
+      '論文標題': '感覺調節介入室（Sensory Room）應用於急性精神科病房降低焦慮與約束事件之成效分析',
+      '期刊與發表時間': 'British Journal of Occupational Therapy, 2026 Sep',
+      'PMID與原文連結': 'https://pubmed.ncbi.nlm.nih.gov/39104512/',
+      '軌道B_史考特白話衛教版': `【一分鐘職能教室】
+當焦慮或幻聽來襲時，大腦就像同時開了十台電視機一樣吵鬧，這時候「講道理」往往沒用，反而需要先讓身體的五感（視覺、觸覺、聽覺）安靜下來。研究證實，透過有重量的毛毯、柔和燈光與規律呼吸，能快速幫神經系統踩煞車，減少衝突與恐慌。
+
+【給家屬與病友的3個居家微習慣】
+1. 準備一個「安心小盒子」：放入喜歡的護手霜、光滑小石頭或薄荷滾珠，心煩時拿出來聞一聞、摸一摸。
+2. 覺得情緒快爆表時，先去洗臉或用微涼毛巾敷在手腕內側 30 秒。
+3. 晚上睡前 30 分鐘把客廳燈光調暗，換成柔和黃光並聽慢節奏自然聲。`,
+      '軌道A_臨床評讀版': `【PICO速覽】
+P：急性精神科住院病人 (n=142)｜I：個別化感覺飲食計畫搭配感覺調節室使用｜C：常規病房護理與藥物處置｜O：病人主觀痛苦指數 (SUDS) 平均下降 38%，緊急保護約束率降低 24%。
+
+【治療師的犀利質疑】
+本研究採前後測類實驗設計，未進行隨機分派，且病房護理人員對感覺室的推廣態度可能成為干擾變項（Hawthorne effect）。
+
+【臨床轉化建議】
+可於入院初期即運用「成人感覺處理剖面圖」篩檢高敏感或尋求型個案，與護理團隊共同建立「焦慮前兆—對應感覺工具」床邊小卡。`,
+      '應用標籤': '感覺調節, 急性病房, 焦慮減緩, 去約束',
+      '公開狀態': '公開',
+    },
+    {
+      '日期': '2026-11-04',
+      '季度主題': 'Q3 職業角色',
+      '論文標題': 'IPS 個別化安置與支持模式結合數位同儕教練對青年首發精神病就業留任率之影響',
+      '期刊與發表時間': 'Psychiatric Rehabilitation Journal, 2026 Aug',
+      'PMID與原文連結': '38992014',
+      '軌道B_史考特白話衛教版': `【一分鐘職能教室】
+許多年輕病友生病後最怕「跟社會脫節」，但傳統等病完全好才找工作，反而讓人越來越沒自信。IPS 支持性就業的精神是「先上工、邊做邊學」，由職能治療師與同儕夥伴在工作現場當後盾，研究顯示這樣做能讓穩定上班的機會提高將近兩倍！
+
+【給家屬與病友的3個居家微習慣】
+1. 每天固定時間起床並換上「外出服」，維持上班族的生理時鐘。
+2. 從家裡的小任務開始練習「準時與回報」，例如每天下午五點負責收信或倒垃圾。
+3. 週末一起散步討論「我喜歡哪種工作環境」（安靜、人少或有固定流程），不急著一次到位。`,
+      '軌道A_臨床評讀版': `【PICO速覽】
+P：18–30 歲首發精神病且有就業意願者 (n=94)｜I：標準 IPS 模式 + 每週線上同儕教練督導｜C：僅標準 IPS 就業輔導｜O：6 個月競爭性就業留任率達 64% vs. 41% (OR = 2.55)。
+
+【治療師的犀利質疑】
+數位同儕教練的互動頻率未做劑量控制，且台灣健保給付與職場雇主對精神障礙者的合理調整 (reasonable accommodation) 文化差異需納入在地考量。
+
+【臨床轉化建議】
+建議將「工作耐力分級」與「職場微溝通腳本演練」納入職前準備團體，並積極連結勞動部職務再設計資源。`,
+      '應用標籤': '支持性就業, IPS, 職業重建, 首發精神病',
+      '公開狀態': '公開',
+    },
+    {
+      '日期': '2026-10-20',
+      '季度主題': 'Q4 社區高齡長照',
+      '論文標題': '社區失智據點整合懷舊職能活動與照護者喘息支持對精神行為症狀 (BPSD) 之成效',
+      '期刊與發表時間': 'International Journal of Geriatric Psychiatry, 2026 Jul',
+      'PMID與原文連結': '38847710',
+      '軌道B_史考特白話衛教版': `【一分鐘職能教室】
+高齡長輩出現黃昏症候群、重複問問題或焦躁不安時，常讓照顧者身心俱疲。研究發現，把長輩過去最擅長的生活角色（例如摺衣服、挑菜、整理老照片）放進白天的社區活動裡，不只能穩定長輩情緒、減少夜間躁動，也能讓家屬真正喘一口氣。
+
+【給家屬與病友的3個居家微習慣】
+1. 把「幫忙做家事」變成尊嚴：請長輩幫忙摺毛巾、挑豆子，完成後真誠謝謝他的協助。
+2. 下午 4 點黃昏躁動前，提前開燈拉上窗簾，並播放長輩年輕時熟悉的台語或老歌。
+3. 照顧者每週至少替自己保留 2 小時「不談病情」的個人休息時間，善用長照喘息服務。`,
+      '軌道A_臨床評讀版': `【PICO速覽】
+P：社區輕中度失智症長者及其主要照顧者 (n=110 對)｜I：12 週以過去職業角色為核心之懷舊職能團體 + 照顧者賦能工作坊｜C：一般日照常規活動｜O：NPI-Q 精神行為症狀總分下降 4.2 分，照顧者負荷量表 (ZBI) 顯著改善。
+
+【治療師的犀利質疑】
+活動成效高度仰賴帶領者對長輩生命史的深度訪談，若據點人力流動率高，標準化複製恐有落差。
+
+【臨床轉化建議】
+可於長照據點導入一頁式「長輩生活角色與拿手絕活卡」，讓新進照服員也能快速提供有意義的職能參與。`,
+      '應用標籤': '長照3.0, 社區據點, 失智照護, 照顧者支持',
+      '公開狀態': '公開',
+    },
+  ],
+  policies: [
+    {
+      '日期': '2026-12-03',
+      '來源單位': '衛生福利部長期照顧司',
+      '事件分類': '長照 3.0 政策',
+      '150字核心摘要': '衛福部公布「長照 3.0」精神失能與失智整合試辦計畫修正草案，擴大將慢性精神病患納入居家及社區復能服務對象，並新增職能治療師跨專業聯合訪視之給付碼別，預計於明年第一季起在六都及重點縣市率先試辦，強化出院準備與社區據點無縫接軌。',
+      '臨床與計畫申請影響評估': '【高影響】精神科出院準備小組可主動篩選符合失能或失智評估之慢性個案轉介長照復能；本院/據點亦可評估申請明年「社區精神復能整合試辦補助」，提前盤點 OT 居家訪視人力與評量表單。',
+      '原文連結': 'https://1966.gov.tw/',
+    },
+    {
+      '日期': '2026-11-22',
+      '來源單位': '中央健康保險署',
+      '事件分類': '健保給付修訂',
+      '150字核心摘要': '健保署公告修訂精神科日間留院與社區復健中心「職能治療團體治療」申報規範，明確定義高強度認知復健與支持性就業準備之紀錄要件，強調須於病歷中呈現具體可量化之職能表現目標與家屬衛教追蹤紀錄，新制自下月一日起正式生效。',
+      '臨床與計畫申請影響評估': '【實務提醒】請臨床治療師與實習生調整團體紀錄模板，務必補齊「個別化職能目標」與「家屬衛教回饋」欄位，避免核刪風險；亦可直接搭配本系統之衛教 QR Code 作為衛教佐證。',
+      '原文連結': 'https://www.nhi.gov.tw/',
+    },
+    {
+      '日期': '2026-11-10',
+      '來源單位': '衛福部心理健康司',
+      '事件分類': '社區心衛補助',
+      '150字核心摘要': '心理健康司啟動「社區心理衛生中心職能復健與同儕支持擴充方案」，鼓勵醫療院所與地方心衛中心合作，針對社區中重複住院風險較高之個案，提供每週至少一次之到宅職能生活重建與家屬支持團體，單一計畫最高補助金額調升至兩百萬元。',
+      '臨床與計畫申請影響評估': '【計畫申請機會】適合結合本團隊「居家微習慣」衛教包撰寫跨機構合作計畫書，申請重點在於呈現「降低再住院率」與「照顧者負荷減輕」之雙重指標。',
+      '原文連結': 'https://dep.mohw.gov.tw/DOMHAOH/',
+    },
+  ],
+};
+
+/* ==========================================================================
+   4. DOM 元素參照
+   ========================================================================== */
+const dom = {
+  html: document.documentElement,
+  fontToggleBtn: document.getElementById('font-size-toggle'),
+  refreshBtn: document.getElementById('refresh-data-btn'),
+  tabEvidence: document.getElementById('tab-evidence'),
+  tabPolicies: document.getElementById('tab-policies'),
+  panelEvidence: document.getElementById('panel-evidence'),
+  panelPolicies: document.getElementById('panel-policies'),
+  countEvidence: document.getElementById('count-evidence'),
+  countPolicies: document.getElementById('count-policies'),
+  syncStatus: document.getElementById('sync-status'),
+  syncStatusText: document.getElementById('sync-status-text'),
+  statusBanner: document.getElementById('status-banner'),
+  statusBannerTitle: document.getElementById('status-banner-title'),
+  statusBannerMsg: document.getElementById('status-banner-msg'),
+  bannerRetryBtn: document.getElementById('banner-retry-btn'),
+  searchInput: document.getElementById('search-input'),
+  clearSearchBtn: document.getElementById('clear-search-btn'),
+  quarterFilterWrap: document.getElementById('quarter-filter-wrap'),
+  quarterFilter: document.getElementById('quarter-filter'),
+  tagFilterTitle: document.getElementById('tag-filter-title'),
+  tagChips: document.getElementById('tag-chips'),
+  evidenceGrid: document.getElementById('evidence-grid'),
+  policiesGrid: document.getElementById('policies-grid'),
+  emptyState: document.getElementById('empty-state'),
+  resetFiltersBtn: document.getElementById('reset-filters-btn'),
+  qrDialog: document.getElementById('qr-dialog'),
+  qrArticleTitle: document.getElementById('qr-article-title'),
+  qrModeLinkBtn: document.getElementById('qr-mode-link'),
+  qrModeSummaryBtn: document.getElementById('qr-mode-summary'),
+  qrCodeContainer: document.getElementById('qr-code-container'),
+  qrTargetHint: document.getElementById('qr-target-hint'),
+  qrSummaryPreview: document.getElementById('qr-summary-preview'),
+  qrSummaryText: document.getElementById('qr-summary-text'),
+  qrCopyBtn: document.getElementById('qr-copy-btn'),
+  qrDownloadBtn: document.getElementById('qr-download-btn'),
+};
+
+/* ==========================================================================
+   5. 初始化與事件綁定
+   ========================================================================== */
+document.addEventListener('DOMContentLoaded', () => {
+  initAccessibilityFontMode();
+  initDialogLightDismissFallback();
+  bindEvents();
+  refreshIcons();
+  loadData(false);
+});
+
+function bindEvents() {
+  // 大字體模式切換
+  dom.fontToggleBtn.addEventListener('click', toggleFontSizeMode);
+
+  // 重新整理最新資料
+  dom.refreshBtn.addEventListener('click', () => loadData(true));
+  dom.bannerRetryBtn.addEventListener('click', () => loadData(true));
+
+  // 雙分頁切換
+  [dom.tabEvidence, dom.tabPolicies].forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      switchTab(tabBtn.dataset.tab);
+    });
+  });
+
+  // 搜尋列即時篩選
+  dom.searchInput.addEventListener('input', (e) => {
+    state.searchQuery = e.target.value.trim();
+    dom.clearSearchBtn.hidden = state.searchQuery.length === 0;
+    renderCurrentTab();
+  });
+
+  dom.clearSearchBtn.addEventListener('click', () => {
+    dom.searchInput.value = '';
+    state.searchQuery = '';
+    dom.clearSearchBtn.hidden = true;
+    dom.searchInput.focus();
+    renderCurrentTab();
+  });
+
+  // 季度主題篩選
+  dom.quarterFilter.addEventListener('change', (e) => {
+    state.selectedQuarter = e.target.value;
+    renderCurrentTab();
+  });
+
+  // 重設所有篩選
+  dom.resetFiltersBtn.addEventListener('click', resetFilters);
+
+  // QR Code 模式切換與操作
+  dom.qrModeLinkBtn.addEventListener('click', () => setQrMode('link'));
+  dom.qrModeSummaryBtn.addEventListener('click', () => setQrMode('summary'));
+  dom.qrCopyBtn.addEventListener('click', copyQrSummaryText);
+  dom.qrDownloadBtn.addEventListener('click', downloadQrImage);
+}
+
+/* ==========================================================================
+   6. 無障礙大字體模式 (20px+)
+   ========================================================================== */
+function initAccessibilityFontMode() {
+  const saved = localStorage.getItem(FONT_PREF_KEY) === 'true';
+  applyFontSizeMode(saved);
+}
+
+function toggleFontSizeMode() {
+  const next = !dom.html.classList.contains('large-font');
+  applyFontSizeMode(next);
+  localStorage.setItem(FONT_PREF_KEY, String(next));
+}
+
+function applyFontSizeMode(enabled) {
+  dom.html.classList.toggle('large-font', enabled);
+  dom.fontToggleBtn.setAttribute('aria-pressed', String(enabled));
+}
+
+/* ==========================================================================
+   7. 資料讀取與 localStorage 10 分鐘快取
+   ========================================================================== */
+function isPlaceholderValue(val) {
+  return !val || String(val).includes('【貼上你的');
+}
+
+function isPlaceholderUrl(url) {
+  return isPlaceholderValue(url) || !/^https?:\/\//i.test(String(url).trim());
+}
+
+async function fetchFromSheetGviz(sheetId, sheetName, signal) {
+  const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId.trim())}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
+  const res = await fetch(url, { method: 'GET', cache: 'no-store', signal });
+  if (!res.ok) throw new Error(`Google Sheets HTTP ${res.status}`);
+  const text = await res.text();
+  const match = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]*?)\);\s*$/);
+  if (!match) throw new Error('無法解析 Google Sheets GViz 回應');
+  const json = JSON.parse(match[1]);
+  const cols = (json.table?.cols || []).map((c, i) => (c.label || c.id || `col_${i}`).trim());
+  const rows = (json.table?.rows || []).map((r) => {
+    const obj = {};
+    (r.c || []).forEach((cell, idx) => {
+      const key = cols[idx] || `col_${idx}`;
+      obj[key] = cell ? (cell.f ?? cell.v ?? '') : '';
+    });
+    return obj;
+  });
+  return normalizeSheetRows(rows);
+}
+
+function normalizeSheetRows(rows) {
+  const evidence = [];
+  const policies = [];
+  rows.forEach((row) => {
+    const cat = String(row['DSM-5/長照 3.0 分類標籤'] || row['應用標籤'] || row['事件分類'] || '').trim();
+    const isPolicyRow = cat.includes('國內衛福部') || cat.includes('政策') || Boolean(row['150字核心摘要']);
+    if (isPolicyRow && !row['臨床專業評讀版'] && !row['軌道A_臨床評讀版']) {
+      policies.push({
+        '日期': row['日期'] || '',
+        '來源單位': row['來源單位'] || row['來源機構/期刊'] || '',
+        '事件分類': row['事件分類'] || cat || '政策快訊',
+        '150字核心摘要': row['150字核心摘要'] || row['家屬衛教白話版'] || row['標題'] || '',
+        '臨床與計畫申請影響評估': row['臨床與計畫申請影響評估'] || row['臨床專業評讀版'] || '',
+        '原文連結': row['原文連結'] || '',
+      });
+    } else {
+      evidence.push({
+        '日期': row['日期'] || '',
+        '季度主題': row['季度主題'] || (cat.includes('長照') ? 'Q4 社區高齡長照' : ''),
+        '論文標題': row['論文標題'] || row['標題'] || '',
+        '期刊與發表時間': row['期刊與發表時間'] || row['來源機構/期刊'] || '',
+        'PMID與原文連結': row['PMID與原文連結'] || row['原文連結'] || '',
+        '軌道A_臨床評讀版': row['軌道A_臨床評讀版'] || row['臨床專業評讀版'] || '',
+        '軌道B_史考特白話衛教版': row['軌道B_史考特白話衛教版'] || row['家屬衛教白話版'] || '',
+        '應用標籤': row['應用標籤'] || row['DSM-5/長照 3.0 分類標籤'] || '',
+        '公開狀態': row['公開狀態'] ?? '公開',
+      });
+    }
+  });
+  return { evidence, policies };
+}
+
+async function loadData(forceRefresh = false) {
+  state.isLoading = true;
+  setRefreshingUI(true);
+  renderSkeletons();
+  hideBanner();
+
+  const hasSheetId = !isPlaceholderValue(SHEET_ID);
+  const hasGasUrl = !isPlaceholderUrl(GAS_API_URL);
+
+  // 若尚未貼上真實 SHEET_ID 與 GAS_API_URL，進入本地預覽示範模式
+  if (!hasSheetId && !hasGasUrl) {
+    setTimeout(() => {
+      applyLoadedData(DEMO_DATA, '目前為預覽示範模式（尚未設定 SHEET_ID / GAS_API_URL）', false);
+      showBanner(
+        'is-info',
+        '預覽示範模式：已載入精神科 OT 範例資料',
+        '請於 app.js 頂端填入 OT_Knowledge_Base 的 SHEET_ID 或 GAS_API_URL，即可即時同步最新資料。',
+        false
+      );
+      state.isLoading = false;
+      setRefreshingUI(false);
+    }, 350);
+    return;
+  }
+
+  // 檢查 10 分鐘 localStorage 快取
+  if (!forceRefresh) {
+    const cached = readCache();
+    if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+      applyLoadedData(cached.payload, `已從快取載入（${formatTime(cached.timestamp)}）`, false);
+      state.isLoading = false;
+      setRefreshingUI(false);
+      return;
+    }
+  }
+
+  // 優先使用 SHEET_ID（Google Sheets 公開端點），否則使用 GAS_API_URL
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+    let data;
+    if (hasSheetId) {
+      data = await fetchFromSheetGviz(SHEET_ID, SHEET_NAME, controller.signal);
+    } else {
+      const response = await fetch(GAS_API_URL, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const rawJson = await response.json();
+      if (Array.isArray(rawJson)) {
+        data = normalizeSheetRows(rawJson);
+      } else if (rawJson && (Array.isArray(rawJson.evidence) || Array.isArray(rawJson.policies))) {
+        data = rawJson;
+      } else if (rawJson && Array.isArray(rawJson.rows)) {
+        data = normalizeSheetRows(rawJson.rows);
+      } else {
+        throw new Error('回傳 JSON 結構不符合預期格式');
+      }
+    }
+    clearTimeout(timeoutId);
+
+    writeCache(data);
+    applyLoadedData(data, `已即時同步（${formatTime(Date.now())}）`, false);
+  } catch (err) {
+    console.warn('讀取 Google Sheets API 失敗：', err);
+    const staleCache = readCache();
+    if (staleCache) {
+      applyLoadedData(
+        staleCache.payload,
+        `離線快取（${formatTime(staleCache.timestamp)}）`,
+        true
+      );
+      showBanner(
+        'is-warning',
+        '無法連線至 Google Sheets API，已顯示上次暫存資料',
+        '可能為網路不穩或 API 暫時忙碌，您可以點擊右側「重新連線」再試一次。',
+        true
+      );
+    } else {
+      state.evidence = [];
+      state.policies = [];
+      updateTabCounts();
+      renderCurrentTab();
+      dom.syncStatus.classList.add('is-offline');
+      dom.syncStatusText.textContent = '無法連線至資料庫';
+      showBanner(
+        'is-warning',
+        '暫時無法讀取 Google Sheets 資料',
+        '請確認網路連線或 Google Apps Script Web App 權限（需設為「所有人」皆可存取），並點擊「重新連線」。',
+        true
+      );
+    }
+  } finally {
+    state.isLoading = false;
+    setRefreshingUI(false);
+  }
+}
+
+function applyLoadedData(rawData, statusLabel, isOffline) {
+  const rawEvidence = Array.isArray(rawData.evidence) ? rawData.evidence : [];
+  const rawPolicies = Array.isArray(rawData.policies) ? rawData.policies : [];
+
+  // 過濾公開狀態（若欄位明確標記隱藏/草稿/FALSE 則不顯示）
+  state.evidence = rawEvidence.filter((item) => isPublished(item['公開狀態']));
+  state.policies = rawPolicies;
+
+  dom.syncStatus.classList.toggle('is-offline', Boolean(isOffline));
+  dom.syncStatusText.textContent = statusLabel;
+
+  updateTabCounts();
+  buildTagChips();
+  renderCurrentTab();
+}
+
+function isPublished(statusVal) {
+  if (statusVal === undefined || statusVal === null || statusVal === '') return true;
+  if (typeof statusVal === 'boolean') return statusVal;
+  const normalized = String(statusVal).trim().toLowerCase();
+  return !['隱藏', '草稿', '下架', 'false', '0', 'no', 'private', 'draft'].includes(normalized);
+}
+
+function readCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(payload) {
+  try {
+    localStorage.setItem(
+      CACHE_KEY,
+      JSON.stringify({
+        timestamp: Date.now(),
+        payload,
+      })
+    );
+  } catch {
+    // 忽略儲存空間不足錯誤
+  }
+}
+
+function setRefreshingUI(loading) {
+  dom.refreshBtn.disabled = loading;
+  dom.refreshBtn.classList.toggle('is-spinning', loading);
+}
+
+function showBanner(typeClass, title, message, showRetry) {
+  dom.statusBanner.className = `status-banner ${typeClass === 'is-info' ? 'is-info' : ''}`;
+  dom.statusBannerTitle.textContent = title;
+  dom.statusBannerMsg.textContent = message;
+  dom.bannerRetryBtn.hidden = !showRetry;
+  dom.statusBanner.hidden = false;
+}
+
+function hideBanner() {
+  dom.statusBanner.hidden = true;
+}
+
+/* ==========================================================================
+   8. 分頁切換、標籤生成與篩選邏輯
+   ========================================================================== */
+function switchTab(tabName) {
+  state.activeTab = tabName;
+  state.selectedTag = 'all';
+
+  const isEvidence = tabName === 'evidence';
+  dom.tabEvidence.classList.toggle('active', isEvidence);
+  dom.tabEvidence.setAttribute('aria-selected', String(isEvidence));
+  dom.tabPolicies.classList.toggle('active', !isEvidence);
+  dom.tabPolicies.setAttribute('aria-selected', String(!isEvidence));
+
+  dom.panelEvidence.hidden = !isEvidence;
+  dom.panelPolicies.hidden = isEvidence;
+  dom.quarterFilterWrap.hidden = !isEvidence;
+
+  dom.tagFilterTitle.textContent = isEvidence ? '應用標籤：' : '事件分類：';
+  buildTagChips();
+  renderCurrentTab();
+}
+
+function updateTabCounts() {
+  dom.countEvidence.textContent = String(state.evidence.length);
+  dom.countPolicies.textContent = String(state.policies.length);
+}
+
+function parseTags(rawTags) {
+  if (!rawTags) return [];
+  if (Array.isArray(rawTags)) {
+    return rawTags.map((t) => String(t).trim()).filter(Boolean);
+  }
+  return String(rawTags)
+    .split(/[,，、;；#\n]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+}
+
+function buildTagChips() {
+  const tagSet = new Set();
+  if (state.activeTab === 'evidence') {
+    CORE_CATEGORY_FILTERS.forEach((cat) => tagSet.add(cat));
+    state.evidence.forEach((item) => {
+      parseTags(item['應用標籤']).forEach((tag) => tagSet.add(tag));
+    });
+  } else {
+    state.policies.forEach((item) => {
+      const cat = (item['事件分類'] || '').trim();
+      if (cat) tagSet.add(cat);
+    });
+  }
+
+  const tags = Array.from(tagSet);
+  dom.tagChips.innerHTML = '';
+
+  const allBtn = createTagChip('all', '全部', state.selectedTag === 'all');
+  dom.tagChips.appendChild(allBtn);
+
+  tags.forEach((tag) => {
+    dom.tagChips.appendChild(createTagChip(tag, tag, state.selectedTag === tag));
+  });
+}
+
+function createTagChip(value, label, isActive) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `tag-chip${isActive ? ' active' : ''}`;
+  btn.textContent = label;
+  btn.addEventListener('click', () => {
+    state.selectedTag = value;
+    dom.tagChips.querySelectorAll('.tag-chip').forEach((el) => {
+      el.classList.toggle('active', el === btn);
+    });
+    renderCurrentTab();
+  });
+  return btn;
+}
+
+function resetFilters() {
+  state.searchQuery = '';
+  state.selectedQuarter = 'all';
+  state.selectedTag = 'all';
+  dom.searchInput.value = '';
+  dom.clearSearchBtn.hidden = true;
+  dom.quarterFilter.value = 'all';
+  buildTagChips();
+  renderCurrentTab();
+}
+
+/* ==========================================================================
+   9. 渲染骨架屏與卡片內容
+   ========================================================================== */
+function renderSkeletons() {
+  const targetGrid = state.activeTab === 'evidence' ? dom.evidenceGrid : dom.policiesGrid;
+  dom.emptyState.hidden = true;
+  targetGrid.innerHTML = Array.from({ length: 4 })
+    .map(
+      () => `
+      <article class="skeleton-card" aria-hidden="true">
+        <div class="skeleton-line w-40"></div>
+        <div class="skeleton-line w-85"></div>
+        <div class="skeleton-line w-65"></div>
+        <div class="skeleton-line skeleton-box w-100"></div>
+        <div class="skeleton-line w-100"></div>
+      </article>
+    `
+    )
+    .join('');
+}
+
+function renderCurrentTab() {
+  if (state.isLoading) return;
+  if (state.activeTab === 'evidence') {
+    renderEvidenceCards();
+  } else {
+    renderPolicyCards();
+  }
+  refreshIcons();
+}
+
+function matchesCoreCategory(item, tags, selectedTag) {
+  if (selectedTag === 'all') return true;
+  if (tags.includes(selectedTag)) return true;
+
+  const fullText = [
+    item['季度主題'],
+    item['論文標題'],
+    item['期刊與發表時間'],
+    tags.join(' '),
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  if (selectedTag === '思覺失調/精神復健') {
+    return /思覺失調|精神復健|精神病|急性病房|日間留院|支持性就業|ips/.test(fullText);
+  }
+  if (selectedTag === '失智/高齡長照 3.0') {
+    return /失智|高齡|長照|社區據點|q4/.test(fullText);
+  }
+  if (selectedTag === '國際指引/期刊') {
+    return /journal|ajot|bjot|psychiatry|guideline|nice|who|指引|期刊/.test(fullText);
+  }
+  if (selectedTag === '國內衛福部/學會政策') {
+    return /衛福部|健保|長照司|心衛|學會|政策|補助/.test(fullText);
+  }
+  return false;
+}
+
+function renderEvidenceCards() {
+  const q = state.searchQuery.toLowerCase();
+  const filtered = state.evidence.filter((item) => {
+    const quarterMatch =
+      state.selectedQuarter === 'all' ||
+      (item['季度主題'] || '').includes(state.selectedQuarter);
+
+    const tags = parseTags(item['應用標籤']);
+    const tagMatch = matchesCoreCategory(item, tags, state.selectedTag);
+
+    if (!quarterMatch || !tagMatch) return false;
+    if (!q) return true;
+
+    const haystack = [
+      item['論文標題'],
+      item['期刊與發表時間'],
+      item['季度主題'],
+      item['軌道B_史考特白話衛教版'],
+      item['軌道A_臨床評讀版'],
+      tags.join(' '),
+    ]
+      .join(' ')
+      .toLowerCase();
+
+    return haystack.includes(q);
+  });
+
+  dom.evidenceGrid.innerHTML = '';
+  dom.emptyState.hidden = filtered.length > 0;
+
+  filtered.forEach((item, idx) => {
+    const cardId = `ev-${hashKey(item['論文標題'] || String(idx))}`;
+    if (!state.cardViews.has(cardId)) {
+      state.cardViews.set(cardId, 'B'); // 預設顯示軌道 B（白話衛教版）
+    }
+    const cardEl = buildEvidenceCard(item, cardId);
+    dom.evidenceGrid.appendChild(cardEl);
+  });
+}
+
+function buildEvidenceCard(item, cardId) {
+  const currentView = state.cardViews.get(cardId) || 'B';
+  const isClinical = currentView === 'A';
+  const tags = parseTags(item['應用標籤']);
+  const pubmedUrl = resolvePubMedUrl(item['PMID與原文連結']);
+
+  const article = document.createElement('article');
+  article.className = 'bento-card';
+  article.dataset.cardId = cardId;
+
+  const trackBHtml = renderTrackB(item['軌道B_史考特白話衛教版'], cardId);
+  const trackAHtml = renderTrackA(item['軌道A_臨床評讀版']);
+
+  article.innerHTML = `
+    <div class="card-top-bar">
+      <div class="card-meta-badges">
+        ${item['季度主題'] ? `<span class="badge badge-quarter">${escapeHtml(item['季度主題'])}</span>` : ''}
+        ${item['日期'] ? `<span class="badge badge-date">${escapeHtml(item['日期'])}</span>` : ''}
+      </div>
+
+      <button
+        type="button"
+        class="perspective-toggle-btn ${isClinical ? 'is-clinical' : ''}"
+        aria-pressed="${isClinical}"
+      >
+        <i data-lucide="arrow-left-right" aria-hidden="true"></i>
+        <span>${isClinical ? '🏡 切換家屬衛教白話版' : '🩺 切換臨床專業評讀版'}</span>
+      </button>
+    </div>
+
+    <div class="card-title-block">
+      <h2 class="card-title">${escapeHtml(item['論文標題'] || '未命名實證文章')}</h2>
+      ${item['期刊與發表時間']
+      ? `<p class="card-journal"><i data-lucide="book-marked" aria-hidden="true"></i><span>${escapeHtml(item['期刊與發表時間'])}</span></p>`
+      : ''
+    }
+    </div>
+
+    <div class="track-indicator ${isClinical ? 'is-clinical' : ''}">
+      <i data-lucide="${isClinical ? 'stethoscope' : 'heart-handshake'}" aria-hidden="true"></i>
+      <span>${isClinical ? '🩺 臨床專業評讀版（給治療師 / 實習生）' : '🏡 家屬衛教白話版（白話摘要）'}</span>
+    </div>
+
+    <div class="track-content">
+      ${isClinical ? trackAHtml : trackBHtml}
+    </div>
+
+    ${tags.length > 0
+      ? `<div class="card-tags">${tags.map((t) => `<span class="card-tag">#${escapeHtml(t)}</span>`).join('')}</div>`
+      : ''
+    }
+
+    <div class="card-actions">
+      ${pubmedUrl
+      ? `<a href="${escapeHtml(pubmedUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline">
+              <i data-lucide="external-link" aria-hidden="true"></i>
+              <span>閱讀原文</span>
+            </a>`
+      : `<button type="button" class="btn btn-outline" disabled>尚未提供原文連結</button>`
+    }
+      <button type="button" class="btn btn-outline copy-handout-btn">
+        <i data-lucide="copy" aria-hidden="true"></i>
+        <span>📋 一鍵複製衛教文案</span>
+      </button>
+      <button type="button" class="btn btn-tiffany qr-trigger-btn">
+        <i data-lucide="qr-code" aria-hidden="true"></i>
+        <span>生成衛教 QR Code</span>
+      </button>
+    </div>
+  `;
+
+  // 綁定卡片內「雙視角切換」按鈕
+  const toggleBtn = article.querySelector('.perspective-toggle-btn');
+  toggleBtn.addEventListener('click', () => {
+    const nextView = state.cardViews.get(cardId) === 'A' ? 'B' : 'A';
+    state.cardViews.set(cardId, nextView);
+    const updatedCard = buildEvidenceCard(item, cardId);
+    article.replaceWith(updatedCard);
+    refreshIcons();
+  });
+
+  // 綁定居家微習慣勾選狀態儲存
+  article.querySelectorAll('.habit-checkbox').forEach((cb) => {
+    cb.addEventListener('change', (e) => {
+      const key = e.target.dataset.habitKey;
+      state.habitChecks[key] = e.target.checked;
+      saveHabitChecks();
+    });
+  });
+
+  // 綁定「一鍵複製衛教文案」按鈕
+  const copyBtn = article.querySelector('.copy-handout-btn');
+  copyBtn.addEventListener('click', async () => {
+    const labelEl = copyBtn.querySelector('span');
+    const title = item['論文標題'] || '精神科職能治療衛教單張';
+    const handout = (item['軌道B_史考特白話衛教版'] || '').trim();
+    const copyPayload = `【${title}】\n\n${handout}${pubmedUrl ? `\n\n參考來源：${pubmedUrl}` : ''}`;
+    try {
+      await navigator.clipboard.writeText(copyPayload);
+      labelEl.textContent = '✅ 已複製衛教文案！';
+      setTimeout(() => {
+        labelEl.textContent = '📋 一鍵複製衛教文案';
+      }, 2000);
+    } catch {
+      labelEl.textContent = '複製失敗，請手動選取';
+    }
+  });
+
+  // 綁定「生成衛教 QR Code」按鈕
+  const qrBtn = article.querySelector('.qr-trigger-btn');
+  qrBtn.addEventListener('click', () => {
+    openQrDialog(item, pubmedUrl);
+  });
+
+  return article;
+}
+
+function renderPolicyCards() {
+  const q = state.searchQuery.toLowerCase();
+  const filtered = state.policies.filter((item) => {
+    const catMatch = state.selectedTag === 'all' || (item['事件分類'] || '').trim() === state.selectedTag;
+    if (!catMatch) return false;
+    if (!q) return true;
+
+    const haystack = [
+      item['來源單位'],
+      item['事件分類'],
+      item['日期'],
+      item['150字核心摘要'],
+      item['臨床與計畫申請影響評估'],
+    ]
+      .join(' ')
+      .toLowerCase();
+
+    return haystack.includes(q);
+  });
+
+  dom.policiesGrid.innerHTML = '';
+  dom.emptyState.hidden = filtered.length > 0;
+
+  filtered.forEach((item) => {
+    const article = document.createElement('article');
+    article.className = 'bento-card';
+    const sourceUrl = sanitizeUrl(item['原文連結']);
+
+    article.innerHTML = `
+      <div class="card-top-bar">
+        <div class="card-meta-badges">
+          ${item['來源單位'] ? `<span class="badge badge-source">${escapeHtml(item['來源單位'])}</span>` : ''}
+          ${item['事件分類'] ? `<span class="badge badge-category">${escapeHtml(item['事件分類'])}</span>` : ''}
+        </div>
+        ${item['日期'] ? `<span class="badge badge-date">${escapeHtml(item['日期'])}</span>` : ''}
+      </div>
+
+      <div class="classroom-box">
+        <h2 class="section-heading">
+          <i data-lucide="file-text" aria-hidden="true"></i>
+          <span>150 字核心摘要</span>
+        </h2>
+        <p class="policy-summary">${escapeHtml(item['150字核心摘要'] || '暫無摘要')}</p>
+      </div>
+
+      <div class="policy-impact-box">
+        <h3 class="section-heading">
+          <i data-lucide="megaphone" aria-hidden="true"></i>
+          <span>臨床與計畫申請影響評估</span>
+        </h3>
+        <p>${escapeHtml(item['臨床與計畫申請影響評估'] || '暫無影響評估')}</p>
+      </div>
+
+      <div class="card-actions">
+        ${sourceUrl
+        ? `<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+                <i data-lucide="external-link" aria-hidden="true"></i>
+                <span>查看官方原文</span>
+              </a>`
+        : `<button type="button" class="btn btn-outline" disabled>尚未提供官方原文連結</button>`
+      }
+      </div>
+    `;
+
+    dom.policiesGrid.appendChild(article);
+  });
+}
+
+/* ==========================================================================
+   10. 軌道 A / 軌道 B 內容結構化解析
+   ========================================================================== */
+function renderTrackB(rawText, cardId) {
+  const text = (rawText || '').trim();
+  if (!text) {
+    return `<div class="classroom-box"><p class="classroom-text">暫無白話衛教內容。</p></div>`;
+  }
+
+  // 解析【一分鐘職能教室】與【給家屬與病友的3個居家微習慣】
+  const habitMarkerRegex = /【給家屬與病友的\s*3\s*個居家微習慣】|【居家微習慣】/;
+  const parts = text.split(habitMarkerRegex);
+
+  const classroomRaw = parts[0]
+    .replace(/【一分鐘職能教室】\s*/g, '')
+    .trim();
+
+  let html = `
+    <div class="classroom-box">
+      <h3 class="section-heading">
+        <i data-lucide="sparkles" aria-hidden="true"></i>
+        <span>一分鐘職能教室</span>
+      </h3>
+      <p class="classroom-text">${escapeHtml(classroomRaw)}</p>
+    </div>
+  `;
+
+  if (parts.length > 1) {
+    const habitsRaw = parts[1].trim();
+    const habitLines = habitsRaw
+      .split(/\n+/)
+      .map((line) => line.replace(/^[\d一二三]+[.、)\s]+|^[-•□☐✓]\s*/, '').trim())
+      .filter(Boolean);
+
+    if (habitLines.length > 0) {
+      html += `
+        <div class="habits-box">
+          <h3 class="section-heading">
+            <i data-lucide="check-square" aria-hidden="true"></i>
+            <span>給家屬與病友的 3 個居家微習慣</span>
+          </h3>
+          <ul class="habits-checklist">
+            ${habitLines
+          .map((habit, i) => {
+            const habitKey = `${cardId}-h-${i}`;
+            const checked = Boolean(state.habitChecks[habitKey]);
+            const inputId = `chk-${habitKey}`;
+            return `
+                  <li class="habit-item">
+                    <input
+                      type="checkbox"
+                      id="${inputId}"
+                      class="habit-checkbox"
+                      data-habit-key="${habitKey}"
+                      ${checked ? 'checked' : ''}
+                    >
+                    <label for="${inputId}" class="habit-label">${escapeHtml(habit)}</label>
+                  </li>
+                `;
+          })
+          .join('')}
+          </ul>
+        </div>
+      `;
+    }
+  }
+
+  return html;
+}
+
+function renderTrackA(rawText) {
+  const text = (rawText || '').trim();
+  if (!text) {
+    return `<div class="clinical-block"><p>暫無臨床評讀內容。</p></div>`;
+  }
+
+  const sections = parseClinicalSections(text);
+  return `
+    <div class="clinical-grid">
+      <div class="clinical-block is-pico">
+        <h3 class="section-heading">
+          <i data-lucide="microscope" aria-hidden="true"></i>
+          <span>PICO 速覽</span>
+        </h3>
+        <p>${escapeHtml(sections.pico || text)}</p>
+      </div>
+      ${sections.critique
+      ? `<div class="clinical-block is-critique">
+              <h3 class="section-heading">
+                <i data-lucide="alert-circle" aria-hidden="true"></i>
+                <span>治療師的犀利質疑</span>
+              </h3>
+              <p>${escapeHtml(sections.critique)}</p>
+            </div>`
+      : ''
+    }
+      ${sections.translation
+      ? `<div class="clinical-block is-translation">
+              <h3 class="section-heading">
+                <i data-lucide="clipboard-check" aria-hidden="true"></i>
+                <span>臨床轉化建議</span>
+              </h3>
+              <p>${escapeHtml(sections.translation)}</p>
+            </div>`
+      : ''
+    }
+    </div>
+  `;
+}
+
+function parseClinicalSections(text) {
+  const extract = (startPattern, nextPatterns) => {
+    const startMatch = text.match(startPattern);
+    if (!startMatch) return '';
+    const startIdx = startMatch.index + startMatch[0].length;
+    let endIdx = text.length;
+    for (const np of nextPatterns) {
+      const rest = text.slice(startIdx);
+      const m = rest.match(np);
+      if (m && startIdx + m.index < endIdx) {
+        endIdx = startIdx + m.index;
+      }
+    }
+    return text.slice(startIdx, endIdx).trim();
+  };
+
+  const pPico = /(?:【\s*PICO\s*速覽\s*】|PICO\s*速覽\s*[：:])/i;
+  const pCritique = /(?:【\s*治療師的犀利質疑\s*】|治療師的犀利質疑\s*[：:])/;
+  const pTranslation = /(?:【\s*臨床轉化建議\s*】|臨床轉化建議\s*[：:])/;
+
+  return {
+    pico: extract(pPico, [pCritique, pTranslation]),
+    critique: extract(pCritique, [pTranslation]),
+    translation: extract(pTranslation, []),
+  };
+}
+
+/* ==========================================================================
+   11. 衛教 QR Code 原生 Dialog 彈窗
+   ========================================================================== */
+function openQrDialog(item, pubmedUrl) {
+  const title = item['論文標題'] || '精神科職能治療衛教單張';
+  const summaryText = `【${title}】\n\n${(item['軌道B_史考特白話衛教版'] || '').trim()}`;
+
+  state.qrContext = {
+    title,
+    url: pubmedUrl || window.location.href,
+    summaryText,
+    mode: pubmedUrl ? 'link' : 'summary',
+  };
+
+  dom.qrArticleTitle.textContent = title;
+  setQrMode(state.qrContext.mode);
+  dom.qrDialog.showModal();
+  refreshIcons();
+}
+
+function setQrMode(mode) {
+  state.qrContext.mode = mode;
+  const isLink = mode === 'link';
+
+  dom.qrModeLinkBtn.classList.toggle('active', isLink);
+  dom.qrModeSummaryBtn.classList.toggle('active', !isLink);
+  dom.qrSummaryPreview.hidden = isLink;
+  dom.qrSummaryText.textContent = state.qrContext.summaryText;
+
+  let qrPayload = isLink ? state.qrContext.url : state.qrContext.summaryText;
+  if (!isLink && qrPayload.length > 320) {
+    qrPayload = qrPayload.slice(0, 317) + '…';
+  }
+
+  dom.qrTargetHint.textContent = isLink
+    ? `掃描後將開啟：${state.qrContext.url}`
+    : '掃描後可直接在手機閱讀白話衛教重點摘要';
+
+  renderQrCode(qrPayload);
+}
+
+function renderQrCode(text) {
+  dom.qrCodeContainer.innerHTML = '';
+
+  if (typeof window.QRCode !== 'function') {
+    dom.qrCodeContainer.innerHTML =
+      '<p style="color:#657772;font-size:0.85rem;padding:16px;">QR Code 元件載入中或目前處於離線狀態。</p>';
+    return;
+  }
+
+  try {
+    new window.QRCode(dom.qrCodeContainer, {
+      text,
+      width: 200,
+      height: 200,
+      colorDark: '#1D2926',
+      colorLight: '#FFFFFF',
+      correctLevel: window.QRCode.CorrectLevel.M,
+    });
+  } catch (err) {
+    console.warn('QR Code 產生失敗，改用精簡網址：', err);
+    new window.QRCode(dom.qrCodeContainer, {
+      text: state.qrContext.url || window.location.href,
+      width: 200,
+      height: 200,
+      colorDark: '#1D2926',
+      colorLight: '#FFFFFF',
+      correctLevel: window.QRCode.CorrectLevel.L,
+    });
+  }
+}
+
+async function copyQrSummaryText() {
+  const textToCopy = `${state.qrContext.summaryText}\n\n原文連結：${state.qrContext.url}`;
+  const labelEl = dom.qrCopyBtn.querySelector('span');
+  try {
+    await navigator.clipboard.writeText(textToCopy);
+    labelEl.textContent = '已複製衛教內容！';
+    setTimeout(() => {
+      labelEl.textContent = '複製衛教文字';
+    }, 2000);
+  } catch {
+    labelEl.textContent = '複製失敗，請手動選取';
+  }
+}
+
+function downloadQrImage() {
+  const canvas = dom.qrCodeContainer.querySelector('canvas');
+  const img = dom.qrCodeContainer.querySelector('img');
+  let dataUrl = '';
+
+  if (canvas) {
+    dataUrl = canvas.toDataURL('image/png');
+  } else if (img && img.src) {
+    dataUrl = img.src;
+  }
+
+  if (!dataUrl) return;
+
+  const link = document.createElement('a');
+  link.href = dataUrl;
+  link.download = `OT-衛教QR-${Date.now()}.png`;
+  link.click();
+}
+
+/**
+ * Safari 尚不支援 <dialog closedby="any"> 時的漸進增強 Light-Dismiss 備援
+ */
+function initDialogLightDismissFallback() {
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const isOutside = (e, dialog) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    document.querySelectorAll('dialog[closedby="any"]').forEach((dialog) => {
+      let pressedOutside = false;
+      dialog.addEventListener('pointerdown', (e) => {
+        pressedOutside = isOutside(e, dialog);
+      });
+      dialog.addEventListener('pointerup', (e) => {
+        if (pressedOutside && isOutside(e, dialog)) {
+          dialog.close();
+        }
+      });
+    });
+  }
+}
+
+/* ==========================================================================
+   12. 工具函式
+   ========================================================================== */
+function resolvePubMedUrl(raw) {
+  if (!raw) return '';
+  const trimmed = String(raw).trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const pmidMatch = trimmed.match(/\b(\d{5,10})\b/);
+  if (pmidMatch) {
+    return `https://pubmed.ncbi.nlm.nih.gov/${pmidMatch[1]}/`;
+  }
+  return '';
+}
+
+function sanitizeUrl(raw) {
+  if (!raw) return '';
+  const trimmed = String(raw).trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : '';
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function hashKey(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    h = (h << 5) - h + str.charCodeAt(i);
+    h |= 0;
+  }
+  return Math.abs(h).toString(36);
+}
+
+function formatTime(ts) {
+  const d = new Date(ts);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function loadHabitChecks() {
+  try {
+    return JSON.parse(localStorage.getItem(HABIT_STATE_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function saveHabitChecks() {
+  try {
+    localStorage.setItem(HABIT_STATE_KEY, JSON.stringify(state.habitChecks));
+  } catch {
+    // 忽略儲存錯誤
+  }
+}
+
+function refreshIcons() {
+  if (window.lucide && typeof window.lucide.createIcons === 'function') {
+    window.lucide.createIcons();
+  }
+}

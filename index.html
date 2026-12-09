@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>精神科職能治療・實證新知與政策資料庫</title>
+  <meta name="description" content="專為精神科職能治療師、實習生、病友與家屬設計的雙週實證教室與每週長照政策快訊資料庫。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 背景柔和光暈裝飾 -->
+  <div class="bg-ambient" aria-hidden="true">
+    <div class="bg-orb bg-orb-1"></div>
+    <div class="bg-orb bg-orb-2"></div>
+  </div>
+
+  <!-- 頂部導覽列 -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-group">
+        <a href="https://lyfeng40.github.io/ot-portal/" class="portal-back-link" title="返回 OT Portal 入口網">
+          <i data-lucide="arrow-left" aria-hidden="true"></i>
+          <span>ot-portal</span>
+        </a>
+        <div class="brand-title-wrap">
+          <h1 class="site-title">精神科職能治療・實證新知與政策資料庫</h1>
+          <p class="site-subtitle">雙週實證轉譯 × 衛教微習慣 × 長照 3.0 政策追蹤</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button
+          type="button"
+          id="font-size-toggle"
+          class="btn btn-accessibility"
+          aria-pressed="false"
+        >
+          <i data-lucide="eye" aria-hidden="true"></i>
+          <span class="btn-label">長輩/衛教大字體模式（20px+）</span>
+        </button>
+
+        <button
+          type="button"
+          id="refresh-data-btn"
+          class="btn btn-outline"
+          title="清除快取並向 Google Sheets 讀取最新資料"
+        >
+          <i data-lucide="refresh-cw" aria-hidden="true"></i>
+          <span>重新整理最新資料</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 雙分頁導覽與資料狀態列 -->
+    <div class="container nav-bar-wrap">
+      <div class="tabs-list" role="tablist" aria-label="資料庫內容分類">
+        <button
+          type="button"
+          id="tab-evidence"
+          class="tab-btn active"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-evidence"
+          data-tab="evidence"
+        >
+          <i data-lucide="book-open-check" aria-hidden="true"></i>
+          <span>雙週實證教室（OT 精選）</span>
+          <span id="count-evidence" class="tab-count">0</span>
+        </button>
+
+        <button
+          type="button"
+          id="tab-policies"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-policies"
+          data-tab="policies"
+        >
+          <i data-lucide="landmark" aria-hidden="true"></i>
+          <span>每週政策與長照 3.0 快訊</span>
+          <span id="count-policies" class="tab-count">0</span>
+        </button>
+      </div>
+
+      <div id="sync-status" class="sync-status" aria-live="polite">
+        <span class="status-dot"></span>
+        <span id="sync-status-text">資料載入中…</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區 -->
+  <main class="container main-content">
+    <!-- API 狀態 / 離線 / Demo 提示橫幅 -->
+    <div id="status-banner" class="status-banner" hidden role="status">
+      <div class="status-banner-icon">
+        <i data-lucide="info" aria-hidden="true"></i>
+      </div>
+      <div class="status-banner-body">
+        <strong id="status-banner-title">提示</strong>
+        <p id="status-banner-msg"></p>
+      </div>
+      <button type="button" id="banner-retry-btn" class="btn btn-sm btn-primary" hidden>
+        重新連線
+      </button>
+    </div>
+
+    <!-- 搜尋與篩選控制列 -->
+    <section class="filter-bar glass-panel" aria-label="搜尋與篩選">
+      <div class="search-row">
+        <div class="search-input-wrap">
+          <i data-lucide="search" class="search-icon" aria-hidden="true"></i>
+          <input
+            type="search"
+            id="search-input"
+            class="search-input"
+            placeholder="搜尋論文標題、居家微習慣、PICO、政策單位或關鍵字…"
+            aria-label="搜尋關鍵字"
+          >
+          <button
+            type="button"
+            id="clear-search-btn"
+            class="clear-search-btn"
+            aria-label="清除搜尋文字"
+            hidden
+          >
+            <i data-lucide="x" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <div id="quarter-filter-wrap" class="select-wrap">
+          <label for="quarter-filter" class="sr-only">依季度主題篩選</label>
+          <select id="quarter-filter" class="filter-select" aria-label="季度主題篩選">
+            <option value="all">全部季度主題</option>
+            <option value="Q1 認知執行">Q1 認知執行</option>
+            <option value="Q2 情緒感覺">Q2 情緒感覺</option>
+            <option value="Q3 職業角色">Q3 職業角色</option>
+            <option value="Q4 社區高齡長照">Q4 社區高齡長照</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 動態標籤篩選列 -->
+      <div id="tag-filter-row" class="tag-filter-row" aria-label="應用標籤篩選">
+        <span class="tag-filter-label">
+          <i data-lucide="tags" aria-hidden="true"></i>
+          <span id="tag-filter-title">應用標籤：</span>
+        </span>
+        <div id="tag-chips" class="tag-chips"></div>
+      </div>
+    </section>
+
+    <!-- 雙週實證教室面板 -->
+    <section
+      id="panel-evidence"
+      class="tab-panel active"
+      role="tabpanel"
+      aria-labelledby="tab-evidence"
+    >
+      <div id="evidence-grid" class="bento-grid"></div>
+    </section>
+
+    <!-- 每週政策與長照 3.0 快訊面板 -->
+    <section
+      id="panel-policies"
+      class="tab-panel"
+      role="tabpanel"
+      aria-labelledby="tab-policies"
+      hidden
+    >
+      <div id="policies-grid" class="bento-grid"></div>
+    </section>
+
+    <!-- 無符合結果空狀態 -->
+    <div id="empty-state" class="empty-state glass-panel" hidden>
+      <i data-lucide="inbox" aria-hidden="true"></i>
+      <h2>找不到符合條件的資料</h2>
+      <p>請嘗試調整搜尋關鍵字，或重設季度主題與標籤篩選。</p>
+      <button type="button" id="reset-filters-btn" class="btn btn-primary">
+        重設所有篩選
+      </button>
+    </div>
+  </main>
+
+  <!-- 頁尾 -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>精神科職能治療・實證新知與政策資料庫｜臨床實證轉譯 × 居家衛教推廣</p>
+      <p class="footer-note">本系統支援 localStorage 10 分鐘自動快取，資料即時同步自 Google Sheets。</p>
+    </div>
+  </footer>
+
+  <!-- 衛教 QR Code 原生 Dialog 彈窗 -->
+  <dialog id="qr-dialog" class="qr-dialog" closedby="any" aria-labelledby="qr-dialog-title">
+    <div class="qr-dialog-surface">
+      <header class="qr-dialog-header">
+        <div>
+          <span class="qr-dialog-badge">家屬 / 病友手機掃描衛教</span>
+          <h1 id="qr-dialog-title" class="qr-dialog-title">衛教 QR Code</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="btn-icon-close" aria-label="關閉視窗" autofocus>
+            <i data-lucide="x" aria-hidden="true"></i>
+          </button>
+        </form>
+      </header>
+
+      <div class="qr-dialog-body">
+        <p id="qr-article-title" class="qr-article-title"></p>
+
+        <div class="qr-mode-switch" role="group" aria-label="QR Code 內容模式">
+          <button type="button" id="qr-mode-link" class="qr-mode-btn active" data-mode="link">
+            文章 / 原文連結
+          </button>
+          <button type="button" id="qr-mode-summary" class="qr-mode-btn" data-mode="summary">
+            白話衛教重點文字
+          </button>
+        </div>
+
+        <div class="qr-canvas-frame">
+          <div id="qr-code-container" aria-label="QR Code 圖碼"></div>
+        </div>
+
+        <p id="qr-target-hint" class="qr-target-hint"></p>
+
+        <div class="qr-summary-preview" id="qr-summary-preview" hidden>
+          <pre id="qr-summary-text"></pre>
+        </div>
+      </div>
+
+      <footer class="qr-dialog-footer">
+        <button type="button" id="qr-copy-btn" class="btn btn-outline">
+          <i data-lucide="copy" aria-hidden="true"></i>
+          <span>複製衛教文字</span>
+        </button>
+        <button type="button" id="qr-download-btn" class="btn btn-primary">
+          <i data-lucide="download" aria-hidden="true"></i>
+          <span>下載 QR Code</span>
+        </button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- 穩定 CDN 函式庫 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" crossorigin="anonymous"></script>
+  <script src="app.js"></script>
+</body>
+</html>
