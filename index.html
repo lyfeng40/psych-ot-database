@@ -136,16 +136,26 @@
           <label for="quarter-filter" class="sr-only">依季度主題篩選</label>
           <select id="quarter-filter" class="filter-select" aria-label="季度主題篩選">
             <option value="all">全部季度主題</option>
-            <option value="Q1 認知執行">Q1 認知執行</option>
-            <option value="Q2 情緒感覺">Q2 情緒感覺</option>
-            <option value="Q3 職業角色">Q3 職業角色</option>
-            <option value="Q4 社區高齡長照">Q4 社區高齡長照</option>
+            <option value="Q1">Q1 認知執行</option>
+            <option value="Q2">Q2 情緒感覺</option>
+            <option value="Q3">Q3 職業角色</option>
+            <option value="Q4">Q4 社區高齡長照</option>
           </select>
         </div>
+
+        <button
+          type="button"
+          id="toggle-tags-btn"
+          class="btn btn-outline btn-filter-toggle"
+          aria-expanded="false"
+          aria-controls="tag-filter-row"
+        >
+          <span>🏷️ 進階標籤篩選 ▾</span>
+        </button>
       </div>
 
-      <!-- 動態標籤篩選列 -->
-      <div id="tag-filter-row" class="tag-filter-row" aria-label="應用標籤篩選">
+      <!-- 動態標籤篩選列（預設收合） -->
+      <div id="tag-filter-row" class="tag-filter-row" aria-label="應用標籤篩選" hidden>
         <span class="tag-filter-label">
           <i data-lucide="tags" aria-hidden="true"></i>
           <span id="tag-filter-title">應用標籤：</span>
@@ -162,6 +172,9 @@
       aria-labelledby="tab-evidence"
     >
       <div id="evidence-grid" class="bento-grid"></div>
+      <div id="evidence-load-more-wrap" class="load-more-wrap" hidden>
+        <button type="button" id="evidence-load-more-btn" class="btn btn-outline load-more-btn"></button>
+      </div>
     </section>
 
     <!-- 每週政策與長照 3.0 快訊面板 -->
@@ -173,6 +186,9 @@
       hidden
     >
       <div id="policies-grid" class="bento-grid"></div>
+      <div id="policies-load-more-wrap" class="load-more-wrap" hidden>
+        <button type="button" id="policies-load-more-btn" class="btn btn-outline load-more-btn"></button>
+      </div>
     </section>
 
     <!-- 無符合結果空狀態 -->
@@ -193,13 +209,13 @@
     </div>
   </footer>
 
-  <!-- 衛教 / 原文 QR Code 原生 Dialog 彈窗 -->
+  <!-- 衛教圖文卡 / QR Code 原生 Dialog 彈窗 -->
   <dialog id="qr-dialog" class="qr-dialog" closedby="any" aria-labelledby="qr-dialog-title">
     <div class="qr-dialog-surface">
       <header class="qr-dialog-header">
         <div>
-          <span id="qr-dialog-badge" class="qr-dialog-badge">家屬 / 病友手機掃描衛教</span>
-          <h1 id="qr-dialog-title" class="qr-dialog-title">衛教 QR Code</h1>
+          <span id="qr-dialog-badge" class="qr-dialog-badge">一分鐘職能教室・衛教圖文卡</span>
+          <h1 id="qr-dialog-title" class="qr-dialog-title">衛教分享與 QR Code</h1>
         </div>
         <form method="dialog">
           <button type="submit" class="btn-icon-close" aria-label="關閉視窗" autofocus>
@@ -209,42 +225,60 @@
       </header>
 
       <div class="qr-dialog-body">
-        <p id="qr-article-title" class="qr-article-title"></p>
-
-        <div class="qr-mode-switch" role="group" aria-label="QR Code 類型切換">
-          <button type="button" id="qr-mode-layperson" class="qr-mode-btn active" data-mode="layperson">
-            衛教 QR Code（白話單張）
-          </button>
-          <button type="button" id="qr-mode-pubmed" class="qr-mode-btn" data-mode="pubmed">
-            原文 QR Code（PubMed）
-          </button>
+        <!-- 模式一：莫蘭迪綠衛教圖文卡預覽（含右下角小型 QR Code） -->
+        <div id="poster-preview-wrap" class="poster-preview-wrap">
+          <div id="handout-poster-card" class="handout-poster-card">
+            <div class="poster-header">
+              <span class="poster-brand-pill">精神科職能治療・一分鐘職能教室</span>
+              <span class="poster-quarter-pill" id="poster-quarter-pill"></span>
+            </div>
+            <h2 class="poster-title" id="poster-title"></h2>
+            <div class="poster-section">
+              <div class="poster-section-label">✨ 白話研究重點</div>
+              <p class="poster-classroom-text" id="poster-classroom-text"></p>
+            </div>
+            <div class="poster-section poster-habits-section" id="poster-habits-section">
+              <div class="poster-section-label">☑️ 給家屬與病友的 3 個居家微習慣</div>
+              <ol class="poster-habits-list" id="poster-habits-list"></ol>
+            </div>
+            <div class="poster-footer">
+              <div class="poster-footer-note">
+                <strong>掃描右側 QR Code</strong>
+                <span>手機直接閱讀大字體衛教單張</span>
+              </div>
+              <div class="poster-mini-qr" id="poster-mini-qr"></div>
+            </div>
+          </div>
         </div>
 
-        <div class="qr-canvas-frame">
-          <div id="qr-code-container" aria-label="QR Code 圖碼"></div>
-        </div>
-
-        <p id="qr-target-hint" class="qr-target-hint"></p>
-
-        <div class="qr-summary-preview" id="qr-summary-preview" hidden>
-          <pre id="qr-summary-text"></pre>
+        <!-- 模式二：純 QR Code 預覽（純文字 QR Code 或 PubMed 原文 QR Code） -->
+        <div id="pure-qr-wrap" class="pure-qr-wrap" hidden>
+          <p id="qr-article-title" class="qr-article-title"></p>
+          <div class="qr-canvas-frame">
+            <div id="qr-code-container" aria-label="QR Code 圖碼"></div>
+          </div>
+          <p id="qr-target-hint" class="qr-target-hint"></p>
+          <div class="qr-summary-preview" id="qr-summary-preview" hidden>
+            <pre id="qr-summary-text"></pre>
+          </div>
         </div>
       </div>
 
       <footer class="qr-dialog-footer">
-        <button type="button" id="qr-copy-btn" class="btn btn-outline">
-          <i data-lucide="copy" aria-hidden="true"></i>
-          <span>複製衛教文字</span>
-        </button>
         <button type="button" id="qr-download-btn" class="btn btn-primary">
           <i data-lucide="download" aria-hidden="true"></i>
-          <span>下載 QR Code</span>
+          <span id="qr-download-label">下載衛教圖卡 (PNG)</span>
+        </button>
+        <button type="button" id="qr-toggle-text-btn" class="btn btn-outline">
+          <i data-lucide="qr-code" aria-hidden="true"></i>
+          <span id="qr-toggle-text-label">顯示純文字 QR Code</span>
         </button>
       </footer>
     </div>
   </dialog>
 
   <!-- 穩定 CDN 函式庫 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" crossorigin="anonymous"></script>
   <script src="app.js"></script>

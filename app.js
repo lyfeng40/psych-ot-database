@@ -25,6 +25,7 @@ const CACHE_KEY = 'psych_ot_db_cache_v1';
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 分鐘 localStorage 快取
 const FONT_PREF_KEY = 'psych_ot_large_font_v1';
 const HABIT_STATE_KEY = 'psych_ot_habit_checks_v1';
+const PAGE_SIZE = 6; // 每頁顯示 6 筆（3 排雙欄 Bento Grid）
 
 /* ==========================================================================
    2. 應用程式狀態
@@ -33,6 +34,8 @@ const state = {
   activeTab: 'evidence', // 'evidence' | 'policies'
   evidence: [],
   policies: [],
+  evidenceLimit: PAGE_SIZE,
+  policiesLimit: PAGE_SIZE,
   searchQuery: '',
   selectedQuarter: 'all',
   selectedTag: 'all',
@@ -41,9 +44,13 @@ const state = {
   isLoading: true,
   qrContext: {
     title: '',
-    url: '',
-    summaryText: '',
-    mode: 'link', // 'link' | 'summary'
+    quarter: '',
+    classroomText: '',
+    habits: [],
+    pubmedUrl: '',
+    laypersonUrl: '',
+    plainText: '',
+    mode: 'poster', // 'poster' | 'text-qr' | 'pubmed-qr'
   },
 };
 
@@ -200,23 +207,38 @@ const dom = {
   clearSearchBtn: document.getElementById('clear-search-btn'),
   quarterFilterWrap: document.getElementById('quarter-filter-wrap'),
   quarterFilter: document.getElementById('quarter-filter'),
+  toggleTagsBtn: document.getElementById('toggle-tags-btn'),
+  tagFilterRow: document.getElementById('tag-filter-row'),
   tagFilterTitle: document.getElementById('tag-filter-title'),
   tagChips: document.getElementById('tag-chips'),
   evidenceGrid: document.getElementById('evidence-grid'),
+  evidenceLoadMoreWrap: document.getElementById('evidence-load-more-wrap'),
+  evidenceLoadMoreBtn: document.getElementById('evidence-load-more-btn'),
   policiesGrid: document.getElementById('policies-grid'),
+  policiesLoadMoreWrap: document.getElementById('policies-load-more-wrap'),
+  policiesLoadMoreBtn: document.getElementById('policies-load-more-btn'),
   emptyState: document.getElementById('empty-state'),
   resetFiltersBtn: document.getElementById('reset-filters-btn'),
   qrDialog: document.getElementById('qr-dialog'),
   qrDialogBadge: document.getElementById('qr-dialog-badge'),
+  posterPreviewWrap: document.getElementById('poster-preview-wrap'),
+  handoutPosterCard: document.getElementById('handout-poster-card'),
+  posterQuarterPill: document.getElementById('poster-quarter-pill'),
+  posterTitle: document.getElementById('poster-title'),
+  posterClassroomText: document.getElementById('poster-classroom-text'),
+  posterHabitsSection: document.getElementById('poster-habits-section'),
+  posterHabitsList: document.getElementById('poster-habits-list'),
+  posterMiniQr: document.getElementById('poster-mini-qr'),
+  pureQrWrap: document.getElementById('pure-qr-wrap'),
   qrArticleTitle: document.getElementById('qr-article-title'),
-  qrModeLaypersonBtn: document.getElementById('qr-mode-layperson'),
-  qrModePubmedBtn: document.getElementById('qr-mode-pubmed'),
   qrCodeContainer: document.getElementById('qr-code-container'),
   qrTargetHint: document.getElementById('qr-target-hint'),
   qrSummaryPreview: document.getElementById('qr-summary-preview'),
   qrSummaryText: document.getElementById('qr-summary-text'),
-  qrCopyBtn: document.getElementById('qr-copy-btn'),
   qrDownloadBtn: document.getElementById('qr-download-btn'),
+  qrDownloadLabel: document.getElementById('qr-download-label'),
+  qrToggleTextBtn: document.getElementById('qr-toggle-text-btn'),
+  qrToggleTextLabel: document.getElementById('qr-toggle-text-label'),
 };
 
 /* ==========================================================================
@@ -248,6 +270,8 @@ function bindEvents() {
   // 搜尋列即時篩選
   dom.searchInput.addEventListener('input', (e) => {
     state.searchQuery = e.target.value.trim();
+    state.evidenceLimit = PAGE_SIZE;
+    state.policiesLimit = PAGE_SIZE;
     dom.clearSearchBtn.hidden = state.searchQuery.length === 0;
     renderCurrentTab();
   });
@@ -255,6 +279,8 @@ function bindEvents() {
   dom.clearSearchBtn.addEventListener('click', () => {
     dom.searchInput.value = '';
     state.searchQuery = '';
+    state.evidenceLimit = PAGE_SIZE;
+    state.policiesLimit = PAGE_SIZE;
     dom.clearSearchBtn.hidden = true;
     dom.searchInput.focus();
     renderCurrentTab();
@@ -263,17 +289,38 @@ function bindEvents() {
   // 季度主題篩選
   dom.quarterFilter.addEventListener('change', (e) => {
     state.selectedQuarter = e.target.value;
+    state.evidenceLimit = PAGE_SIZE;
+    renderCurrentTab();
+  });
+
+  // 進階標籤篩選區摺疊切換
+  dom.toggleTagsBtn.addEventListener('click', () => {
+    const isExpanded = dom.toggleTagsBtn.getAttribute('aria-expanded') === 'true';
+    const next = !isExpanded;
+    dom.toggleTagsBtn.setAttribute('aria-expanded', String(next));
+    dom.tagFilterRow.hidden = !next;
+    dom.toggleTagsBtn.querySelector('span').textContent = next
+      ? '🏷️ 收合標籤篩選 ▴'
+      : '🏷️ 進階標籤篩選 ▾';
+  });
+
+  // 分頁載入更多按鈕
+  dom.evidenceLoadMoreBtn.addEventListener('click', () => {
+    state.evidenceLimit += PAGE_SIZE;
+    renderCurrentTab();
+  });
+
+  dom.policiesLoadMoreBtn.addEventListener('click', () => {
+    state.policiesLimit += PAGE_SIZE;
     renderCurrentTab();
   });
 
   // 重設所有篩選
   dom.resetFiltersBtn.addEventListener('click', resetFilters);
 
-  // QR Code 模式切換與操作
-  dom.qrModeLaypersonBtn.addEventListener('click', () => setQrMode('layperson'));
-  dom.qrModePubmedBtn.addEventListener('click', () => setQrMode('pubmed'));
-  dom.qrCopyBtn.addEventListener('click', copyQrSummaryText);
-  dom.qrDownloadBtn.addEventListener('click', downloadQrImage);
+  // 圖文卡 / QR Code 彈窗操作
+  dom.qrToggleTextBtn.addEventListener('click', togglePosterQrMode);
+  dom.qrDownloadBtn.addEventListener('click', handleModalDownload);
 }
 
 /* ==========================================================================
@@ -462,13 +509,31 @@ async function loadData(forceRefresh = false) {
   }
 }
 
+function isPinnedStatus(statusVal) {
+  return String(statusVal || '').trim() === '精選置頂';
+}
+
 function applyLoadedData(rawData, statusLabel, isOffline) {
   const rawEvidence = Array.isArray(rawData.evidence) ? rawData.evidence : [];
   const rawPolicies = Array.isArray(rawData.policies) ? rawData.policies : [];
 
-  // 過濾公開狀態（若欄位明確標記隱藏/草稿/FALSE 則不顯示）
-  state.evidence = rawEvidence.filter((item) => isPublished(item['公開狀態']));
+  // 過濾公開狀態，並將「精選置頂」排在最前面
+  const publishedEvidence = rawEvidence
+    .filter((item) => isPublished(item['公開狀態']))
+    .map((item, idx) => ({
+      ...item,
+      _isPinned: isPinnedStatus(item['公開狀態']),
+      _origIdx: idx,
+    }))
+    .sort((a, b) => {
+      if (a._isPinned !== b._isPinned) return a._isPinned ? -1 : 1;
+      return a._origIdx - b._origIdx;
+    });
+
+  state.evidence = publishedEvidence;
   state.policies = rawPolicies;
+  state.evidenceLimit = PAGE_SIZE;
+  state.policiesLimit = PAGE_SIZE;
 
   // 確保在渲染前先解除 isLoading，避免骨架屏卡住
   state.isLoading = false;
@@ -608,6 +673,8 @@ function createTagChip(value, label, isActive) {
   btn.textContent = label;
   btn.addEventListener('click', () => {
     state.selectedTag = value;
+    state.evidenceLimit = PAGE_SIZE;
+    state.policiesLimit = PAGE_SIZE;
     dom.tagChips.querySelectorAll('.tag-chip').forEach((el) => {
       el.classList.toggle('active', el === btn);
     });
@@ -620,6 +687,8 @@ function resetFilters() {
   state.searchQuery = '';
   state.selectedQuarter = 'all';
   state.selectedTag = 'all';
+  state.evidenceLimit = PAGE_SIZE;
+  state.policiesLimit = PAGE_SIZE;
   dom.searchInput.value = '';
   dom.clearSearchBtn.hidden = true;
   dom.quarterFilter.value = 'all';
@@ -716,7 +785,8 @@ function renderEvidenceCards() {
   dom.evidenceGrid.innerHTML = '';
   dom.emptyState.hidden = filtered.length > 0;
 
-  filtered.forEach((item, idx) => {
+  const visibleItems = filtered.slice(0, state.evidenceLimit);
+  visibleItems.forEach((item, idx) => {
     const cardId = `ev-${hashKey(item['論文標題'] || String(idx))}`;
     if (!state.cardViews.has(cardId)) {
       state.cardViews.set(cardId, 'B'); // 預設顯示軌道 B（白話衛教版）
@@ -724,6 +794,12 @@ function renderEvidenceCards() {
     const cardEl = buildEvidenceCard(item, cardId, idx);
     dom.evidenceGrid.appendChild(cardEl);
   });
+
+  const remaining = filtered.length - visibleItems.length;
+  dom.evidenceLoadMoreWrap.hidden = remaining <= 0;
+  if (remaining > 0) {
+    dom.evidenceLoadMoreBtn.textContent = `載入更多文章（剩餘 ${remaining} 篇）`;
+  }
 }
 
 function getArticleSlug(item, fallbackIdx) {
@@ -737,6 +813,12 @@ function buildLaypersonShareUrl(articleSlug) {
   return `${base}?article=${encodeURIComponent(articleSlug)}&mode=layperson`;
 }
 
+function cleanQuarterLabel(rawQuarter) {
+  return String(rawQuarter || '')
+    .replace(/[（(][^）)]*[）)]/g, '')
+    .trim();
+}
+
 function buildEvidenceCard(item, cardId, idx = 0) {
   const currentView = state.cardViews.get(cardId) || 'B';
   const isClinical = currentView === 'A';
@@ -744,7 +826,8 @@ function buildEvidenceCard(item, cardId, idx = 0) {
   const pubmedUrl = resolvePubMedUrl(item['PMID與原文連結']);
   const articleSlug = getArticleSlug(item, idx);
   const laypersonUrl = buildLaypersonShareUrl(articleSlug);
-  const formattedDate = formatTaiwanDate(item['日期']);
+  const cleanQuarter = cleanQuarterLabel(item['季度主題']);
+  const isPinned = Boolean(item._isPinned || isPinnedStatus(item['公開狀態']));
 
   const article = document.createElement('article');
   article.className = 'bento-card';
@@ -756,8 +839,8 @@ function buildEvidenceCard(item, cardId, idx = 0) {
   article.innerHTML = `
     <div class="card-top-bar">
       <div class="card-meta-badges">
-        ${item['季度主題'] ? `<span class="badge badge-quarter">${escapeHtml(item['季度主題'])}</span>` : ''}
-        ${formattedDate ? `<span class="badge badge-date">${escapeHtml(formattedDate)}</span>` : ''}
+        ${isPinned ? `<span class="badge badge-pinned">📌 精選衛教</span>` : ''}
+        ${cleanQuarter ? `<span class="badge badge-quarter">${escapeHtml(cleanQuarter)}</span>` : ''}
       </div>
 
       <button
@@ -776,11 +859,6 @@ function buildEvidenceCard(item, cardId, idx = 0) {
       ? `<p class="card-journal"><i data-lucide="book-marked" aria-hidden="true"></i><span>${escapeHtml(item['期刊與發表時間'])}</span></p>`
       : ''
     }
-    </div>
-
-    <div class="track-indicator ${isClinical ? 'is-clinical' : ''}">
-      <i data-lucide="${isClinical ? 'stethoscope' : 'heart-handshake'}" aria-hidden="true"></i>
-      <span>${isClinical ? '🩺 臨床評讀版（治療師視角）' : '🏡 白話衛教版（家屬與病友視角）'}</span>
     </div>
 
     <div class="track-content">
@@ -812,8 +890,8 @@ function buildEvidenceCard(item, cardId, idx = 0) {
       : ''
     }
       <button type="button" class="btn btn-tiffany qr-layperson-btn">
-        <i data-lucide="qr-code" aria-hidden="true"></i>
-        <span>衛教 QR Code</span>
+        <i data-lucide="image" aria-hidden="true"></i>
+        <span>產生衛教圖文卡</span>
       </button>
     </div>
   `;
@@ -859,14 +937,14 @@ function buildEvidenceCard(item, cardId, idx = 0) {
   const qrPubmedBtn = article.querySelector('.qr-pubmed-btn');
   if (qrPubmedBtn) {
     qrPubmedBtn.addEventListener('click', () => {
-      openQrDialog(item, pubmedUrl, laypersonUrl, 'pubmed');
+      openShareModal(item, pubmedUrl, laypersonUrl, 'pubmed-qr');
     });
   }
 
-  // 綁定「衛教 QR Code」按鈕
+  // 綁定「產生衛教圖文卡」按鈕
   const qrLaypersonBtn = article.querySelector('.qr-layperson-btn');
   qrLaypersonBtn.addEventListener('click', () => {
-    openQrDialog(item, pubmedUrl, laypersonUrl, 'layperson');
+    openShareModal(item, pubmedUrl, laypersonUrl, 'poster');
   });
 
   return article;
@@ -895,11 +973,11 @@ function renderPolicyCards() {
   dom.policiesGrid.innerHTML = '';
   dom.emptyState.hidden = filtered.length > 0;
 
-  filtered.forEach((item) => {
+  const visiblePolicies = filtered.slice(0, state.policiesLimit);
+  visiblePolicies.forEach((item) => {
     const article = document.createElement('article');
     article.className = 'bento-card';
     const sourceUrl = sanitizeUrl(item['原文連結']);
-    const formattedDate = formatTaiwanDate(item['日期']);
 
     article.innerHTML = `
       <div class="card-top-bar">
@@ -907,7 +985,6 @@ function renderPolicyCards() {
           ${item['來源單位'] ? `<span class="badge badge-source">${escapeHtml(item['來源單位'])}</span>` : ''}
           ${item['事件分類'] ? `<span class="badge badge-category">${escapeHtml(item['事件分類'])}</span>` : ''}
         </div>
-        ${formattedDate ? `<span class="badge badge-date">${escapeHtml(formattedDate)}</span>` : ''}
       </div>
 
       <div class="classroom-box">
@@ -939,6 +1016,12 @@ function renderPolicyCards() {
 
     dom.policiesGrid.appendChild(article);
   });
+
+  const remaining = filtered.length - visiblePolicies.length;
+  dom.policiesLoadMoreWrap.hidden = remaining <= 0;
+  if (remaining > 0) {
+    dom.policiesLoadMoreBtn.textContent = `載入更多快訊（剩餘 ${remaining} 筆）`;
+  }
 }
 
 /* ==========================================================================
@@ -955,26 +1038,28 @@ function cleanClinicalText(text) {
 }
 
 /**
- * 將「1. ... 2. ... 3. ...」或以分號「；」隔開的編號項目拆解為點項陣列
+ * 嚴格編號清單拆解：
+ * 僅於「字串開頭」、「換行後」或「中文句號。/分號；/; 後」出現的 1. 2. 3.（且後面非數字）才視為新項目，
+ * 避免 MD = 4.63、P = 0.07、p < 0.05 等小數點被誤切。
  */
 function parseNumberedItems(rawText) {
   const text = String(rawText || '').trim();
   if (!text) return [];
 
-  // 若含有「1. / 2. / 3.」或「1、 / 2、」等編號，依編號邊界切分（支援單行分號或換行分隔）
-  const hasNumberedMarkers = /(?:^|[\n；;])\s*\d+[.、)）]\s*/.test(text);
-  if (hasNumberedMarkers) {
-    const normalized = text
-      .replace(/[；;]\s*(?=\d+[.、)）])/g, '\n')
-      .replace(/\s+(?=\d+[.、)）]\s*)/g, '\n');
-    const items = normalized
-      .split(/\n+/)
-      .map((line) => line.replace(/^\s*\d+[.、)）]\s*/, '').trim())
-      .filter(Boolean);
+  const splitRegex = /(?:^|(?<=[\n。；;]))\s*(\d{1,2})[.、)）](?!\d)\s*/g;
+  const matches = [...text.matchAll(splitRegex)];
+
+  if (matches.length >= 2 || (matches.length === 1 && matches[0].index === 0)) {
+    const items = [];
+    for (let i = 0; i < matches.length; i += 1) {
+      const start = matches[i].index + matches[i][0].length;
+      const end = i + 1 < matches.length ? matches[i + 1].index : text.length;
+      const segment = text.slice(start, end).replace(/[；;]\s*$/, '').trim();
+      if (segment) items.push(segment);
+    }
     if (items.length > 0) return items;
   }
 
-  // 若以換行或分號隔開多個重點句，也拆分為點項
   if (text.includes('\n')) {
     const lines = text
       .split(/\n+/)
@@ -1007,19 +1092,27 @@ function renderNumberedListHtml(rawText) {
   `;
 }
 
+function parseTrackBParts(rawText) {
+  const text = (rawText || '').trim();
+  if (!text) return { classroomRaw: '', habitLines: [] };
+  const habitMarkerRegex = /【給家屬與病友的\s*3\s*個居家微習慣】|【居家微習慣】/;
+  const parts = text.split(habitMarkerRegex);
+  const classroomRaw = parts[0].replace(/【一分鐘職能教室】\s*/g, '').trim();
+  const habitLines = parts.length > 1
+    ? parseNumberedItems(parts[1].trim()).map((line) =>
+        line.replace(/^[一二三]+[.、)\s]+|^[-•□☐✓]\s*/, '').trim()
+      )
+    : [];
+  return { classroomRaw, habitLines };
+}
+
 function renderTrackB(rawText, cardId) {
   const text = (rawText || '').trim();
   if (!text) {
     return `<div class="classroom-box"><p class="classroom-text">暫無白話衛教內容。</p></div>`;
   }
 
-  // 解析【一分鐘職能教室】與【給家屬與病友的3個居家微習慣】
-  const habitMarkerRegex = /【給家屬與病友的\s*3\s*個居家微習慣】|【居家微習慣】/;
-  const parts = text.split(habitMarkerRegex);
-
-  const classroomRaw = parts[0]
-    .replace(/【一分鐘職能教室】\s*/g, '')
-    .trim();
+  const { classroomRaw, habitLines } = parseTrackBParts(text);
 
   let html = `
     <div class="classroom-box">
@@ -1031,26 +1124,27 @@ function renderTrackB(rawText, cardId) {
     </div>
   `;
 
-  if (parts.length > 1) {
-    const habitsRaw = parts[1].trim();
-    const habitLines = parseNumberedItems(habitsRaw).map((line) =>
-      line.replace(/^[一二三]+[.、)\s]+|^[-•□☐✓]\s*/, '').trim()
-    );
-
-    if (habitLines.length > 0) {
-      html += `
-        <div class="habits-box">
-          <h3 class="section-heading">
+  if (habitLines.length > 0) {
+    html += `
+      <details class="accordion-block habits-box" open>
+        <summary class="accordion-summary">
+          <span class="accordion-summary-left">
             <i data-lucide="check-square" aria-hidden="true"></i>
             <span>給家屬與病友的 3 個居家微習慣</span>
-          </h3>
+          </span>
+          <span class="accordion-summary-right">
+            <span class="accordion-count">${habitLines.length} 項</span>
+            <i data-lucide="chevron-down" class="accordion-chevron" aria-hidden="true"></i>
+          </span>
+        </summary>
+        <div class="accordion-body">
           <ul class="habits-checklist">
             ${habitLines
-          .map((habit, i) => {
-            const habitKey = `${cardId}-h-${i}`;
-            const checked = Boolean(state.habitChecks[habitKey]);
-            const inputId = `chk-${habitKey}`;
-            return `
+              .map((habit, i) => {
+                const habitKey = `${cardId}-h-${i}`;
+                const checked = Boolean(state.habitChecks[habitKey]);
+                const inputId = `chk-${habitKey}`;
+                return `
                   <li class="habit-item">
                     <input
                       type="checkbox"
@@ -1063,15 +1157,62 @@ function renderTrackB(rawText, cardId) {
                     <label for="${inputId}" class="habit-label">${escapeHtml(habit)}</label>
                   </li>
                 `;
-          })
-          .join('')}
+              })
+              .join('')}
           </ul>
         </div>
-      `;
-    }
+      </details>
+    `;
   }
 
   return html;
+}
+
+/**
+ * 強制將 P：、I：、C：、O：（含全形/半形冒號）拆分為結構化 4 行條列
+ */
+function renderPicoRows(picoRaw) {
+  const text = String(picoRaw || '').trim();
+  if (!text) return '<p>暫無 PICO 資料</p>';
+
+  const normalized = text
+    .replace(/[｜|]\s*(?=[PICO]\s*[：:])/gi, '\n')
+    .replace(/\s+(?=[PICO]\s*[：:])/gi, '\n');
+
+  const lines = normalized.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const picoMap = new Map();
+  const extraLines = [];
+
+  lines.forEach((line) => {
+    const m = line.match(/^([PICO])\s*[：:]\s*(.+)$/i);
+    if (m) {
+      picoMap.set(m[1].toUpperCase(), m[2].trim());
+    } else {
+      extraLines.push(line);
+    }
+  });
+
+  if (picoMap.size === 0) {
+    return `<p>${escapeHtml(text)}</p>`;
+  }
+
+  const keys = ['P', 'I', 'C', 'O'];
+  return `
+    <div class="pico-rows">
+      ${keys
+        .filter((k) => picoMap.has(k))
+        .map(
+          (k) => `
+          <div class="pico-row">
+            <span class="pico-key">${k}</span>
+            <span class="pico-val">${escapeHtml(picoMap.get(k))}</span>
+          </div>
+        `
+        )
+        .join('')}
+      ${extraLines.map((l) => `<p>${escapeHtml(l)}</p>`).join('')}
+    </div>
+  `;
 }
 
 function renderTrackA(rawText) {
@@ -1081,6 +1222,9 @@ function renderTrackA(rawText) {
   }
 
   const sections = parseClinicalSections(text);
+  const critiqueItems = sections.critique ? parseNumberedItems(sections.critique) : [];
+  const translationItems = sections.translation ? parseNumberedItems(sections.translation) : [];
+
   return `
     <div class="clinical-grid">
       <div class="clinical-block is-pico">
@@ -1088,26 +1232,42 @@ function renderTrackA(rawText) {
           <i data-lucide="microscope" aria-hidden="true"></i>
           <span>PICO 速覽</span>
         </h3>
-        <p>${escapeHtml(sections.pico || text)}</p>
+        ${renderPicoRows(sections.pico || text)}
       </div>
       ${sections.critique
-      ? `<div class="clinical-block is-critique">
-              <h3 class="section-heading">
+      ? `<details class="accordion-block clinical-block is-critique">
+            <summary class="accordion-summary">
+              <span class="accordion-summary-left">
                 <i data-lucide="message-square-quote" aria-hidden="true"></i>
-                <span>治療師點評</span>
-              </h3>
+                <span>💬 治療師點評</span>
+              </span>
+              <span class="accordion-summary-right">
+                <span class="accordion-count">${critiqueItems.length} 項</span>
+                <i data-lucide="chevron-down" class="accordion-chevron" aria-hidden="true"></i>
+              </span>
+            </summary>
+            <div class="accordion-body">
               ${renderNumberedListHtml(sections.critique)}
-            </div>`
+            </div>
+          </details>`
       : ''
     }
       ${sections.translation
-      ? `<div class="clinical-block is-translation">
-              <h3 class="section-heading">
+      ? `<details class="accordion-block clinical-block is-translation">
+            <summary class="accordion-summary">
+              <span class="accordion-summary-left">
                 <i data-lucide="clipboard-check" aria-hidden="true"></i>
-                <span>臨床轉譯</span>
-              </h3>
+                <span>📋 臨床轉譯</span>
+              </span>
+              <span class="accordion-summary-right">
+                <span class="accordion-count">${translationItems.length} 項</span>
+                <i data-lucide="chevron-down" class="accordion-chevron" aria-hidden="true"></i>
+              </span>
+            </summary>
+            <div class="accordion-body">
               ${renderNumberedListHtml(sections.translation)}
-            </div>`
+            </div>
+          </details>`
       : ''
     }
     </div>
@@ -1142,48 +1302,83 @@ function parseClinicalSections(text) {
 }
 
 /* ==========================================================================
-   11. 原文 / 衛教 QR Code 原生 Dialog 彈窗與單篇衛教閱讀模式
+   11. 衛教圖文卡 (html2canvas) / 純文字 QR Code / PubMed 原文 QR Code
    ========================================================================== */
-function openQrDialog(item, pubmedUrl, laypersonUrl, initialMode = 'layperson') {
+function openShareModal(item, pubmedUrl, laypersonUrl, initialMode = 'poster') {
   const title = item['論文標題'] || '精神科職能治療衛教單張';
-  const summaryText = `【${title}】\n\n${(item['軌道B_史考特白話衛教版'] || '').trim()}`;
+  const quarter = cleanQuarterLabel(item['季度主題']);
+  const { classroomRaw, habitLines } = parseTrackBParts(item['軌道B_史考特白話衛教版']);
+
+  // 純文字 QR Code 內容（完全不含 https:// 網址，手機掃描直接看純文字）
+  const plainHabits = habitLines.map((h, i) => `${i + 1}. ${h}`).join('\n');
+  const plainText = `【${title}】\n\n[一分鐘職能教室]\n${classroomRaw}${plainHabits ? `\n\n[3個居家微習慣]\n${plainHabits}` : ''}`;
 
   state.qrContext = {
     title,
+    quarter,
+    classroomText: classroomRaw,
+    habits: habitLines,
     pubmedUrl: pubmedUrl || '',
     laypersonUrl,
-    summaryText,
-    mode: initialMode === 'pubmed' && pubmedUrl ? 'pubmed' : 'layperson',
+    plainText,
+    mode: initialMode,
   };
 
-  dom.qrArticleTitle.textContent = title;
-  dom.qrModePubmedBtn.hidden = !pubmedUrl;
-  setQrMode(state.qrContext.mode);
+  renderShareModalView();
   dom.qrDialog.showModal();
   refreshIcons();
 }
 
-function setQrMode(mode) {
-  state.qrContext.mode = mode;
-  const isLayperson = mode === 'layperson';
+function togglePosterQrMode() {
+  state.qrContext.mode = state.qrContext.mode === 'text-qr' ? 'poster' : 'text-qr';
+  renderShareModalView();
+  refreshIcons();
+}
 
-  dom.qrModeLaypersonBtn.classList.toggle('active', isLayperson);
-  dom.qrModePubmedBtn.classList.toggle('active', !isLayperson);
-  dom.qrDialogBadge.textContent = isLayperson
-    ? '家屬 / 病友手機掃描（大字體單篇衛教）'
-    : 'PubMed / 學術原文連結';
+function renderShareModalView() {
+  const { title, quarter, classroomText, habits, pubmedUrl, laypersonUrl, plainText, mode } = state.qrContext;
+  const isPoster = mode === 'poster';
+  const isPubmed = mode === 'pubmed-qr';
 
-  const qrUrl = isLayperson
-    ? state.qrContext.laypersonUrl
-    : (state.qrContext.pubmedUrl || state.qrContext.laypersonUrl);
+  dom.posterPreviewWrap.hidden = !isPoster;
+  dom.pureQrWrap.hidden = isPoster;
 
-  dom.qrSummaryPreview.hidden = !isLayperson;
-  dom.qrSummaryText.textContent = state.qrContext.summaryText;
-  dom.qrTargetHint.textContent = isLayperson
-    ? `掃描後開啟單篇衛教閱讀模式：${qrUrl}`
-    : `掃描後開啟原文網址：${qrUrl}`;
+  if (isPoster) {
+    dom.qrDialogBadge.textContent = '一分鐘職能教室・衛教圖文卡';
+    dom.posterQuarterPill.textContent = quarter || 'OT 衛教精選';
+    dom.posterQuarterPill.hidden = !quarter;
+    dom.posterTitle.textContent = title;
+    dom.posterClassroomText.textContent = classroomText || '暫無白話衛教重點';
+    dom.posterHabitsSection.hidden = habits.length === 0;
+    dom.posterHabitsList.innerHTML = habits
+      .map((h, i) => `<li><span class="p-idx">${i + 1}.</span><span>${escapeHtml(h)}</span></li>`)
+      .join('');
 
-  renderQrCode(qrUrl);
+    renderQrInto(dom.posterMiniQr, laypersonUrl, 76);
+    dom.qrDownloadLabel.textContent = '下載衛教圖卡 (PNG)';
+    dom.qrToggleTextLabel.textContent = '顯示純文字 QR Code';
+  } else if (isPubmed) {
+    dom.qrDialogBadge.textContent = 'PubMed / 學術原文連結';
+    dom.qrArticleTitle.textContent = title;
+    dom.qrSummaryPreview.hidden = true;
+    dom.qrTargetHint.textContent = `掃描後開啟原文網址：${pubmedUrl}`;
+    renderQrInto(dom.qrCodeContainer, pubmedUrl, 200);
+    dom.qrDownloadLabel.textContent = '下載原文 QR Code (PNG)';
+    dom.qrToggleTextLabel.textContent = '切換衛教圖文卡';
+  } else {
+    // 純文字 QR Code 模式（不含任何 https:// 網址）
+    dom.qrDialogBadge.textContent = '純文字衛教 QR Code（無網址、離線可讀）';
+    dom.qrArticleTitle.textContent = title;
+    dom.qrSummaryPreview.hidden = false;
+    dom.qrSummaryText.textContent = plainText;
+    dom.qrTargetHint.textContent = '手機相機掃描後將直接顯示上述白話衛教純文字';
+
+    // 控制純文字長度在 QR Code 可穩定容納範圍內
+    const qrPayload = plainText.length > 280 ? `${plainText.slice(0, 277)}…` : plainText;
+    renderQrInto(dom.qrCodeContainer, qrPayload, 210);
+    dom.qrDownloadLabel.textContent = '下載純文字 QR Code (PNG)';
+    dom.qrToggleTextLabel.textContent = '返回衛教圖文卡';
+  }
 }
 
 function renderLaypersonStandalone(articleSlug) {
@@ -1198,6 +1393,7 @@ function renderLaypersonStandalone(articleSlug) {
 
   const item = matchedIndex >= 0 ? state.evidence[matchedIndex] : state.evidence[0];
   dom.evidenceGrid.innerHTML = '';
+  dom.evidenceLoadMoreWrap.hidden = true;
   dom.emptyState.hidden = true;
 
   if (!item) {
@@ -1206,7 +1402,7 @@ function renderLaypersonStandalone(articleSlug) {
   }
 
   const cardId = `ev-${hashKey(item['論文標題'] || String(matchedIndex))}`;
-  const formattedDate = formatTaiwanDate(item['日期']);
+  const cleanQuarter = cleanQuarterLabel(item['季度主題']);
   const pubmedUrl = resolvePubMedUrl(item['PMID與原文連結']);
   const trackBHtml = renderTrackB(item['軌道B_史考特白話衛教版'], cardId);
 
@@ -1225,8 +1421,7 @@ function renderLaypersonStandalone(articleSlug) {
   card.innerHTML = `
     <div class="card-top-bar">
       <div class="card-meta-badges">
-        ${item['季度主題'] ? `<span class="badge badge-quarter">${escapeHtml(item['季度主題'])}</span>` : ''}
-        ${formattedDate ? `<span class="badge badge-date">${escapeHtml(formattedDate)}</span>` : ''}
+        ${cleanQuarter ? `<span class="badge badge-quarter">${escapeHtml(cleanQuarter)}</span>` : ''}
       </div>
     </div>
     <div class="card-title-block">
@@ -1269,30 +1464,30 @@ function renderLaypersonStandalone(articleSlug) {
   refreshIcons();
 }
 
-function renderQrCode(text) {
-  dom.qrCodeContainer.innerHTML = '';
+function renderQrInto(container, text, size = 200) {
+  container.innerHTML = '';
 
   if (typeof window.QRCode !== 'function') {
-    dom.qrCodeContainer.innerHTML =
-      '<p style="color:#657772;font-size:0.85rem;padding:16px;">QR Code 元件載入中或目前處於離線狀態。</p>';
+    container.innerHTML =
+      '<p style="color:#657772;font-size:0.8rem;padding:8px;">QR Code 元件載入中或離線。</p>';
     return;
   }
 
   try {
-    new window.QRCode(dom.qrCodeContainer, {
+    new window.QRCode(container, {
       text,
-      width: 200,
-      height: 200,
+      width: size,
+      height: size,
       colorDark: '#1D2926',
       colorLight: '#FFFFFF',
       correctLevel: window.QRCode.CorrectLevel.M,
     });
   } catch (err) {
-    console.warn('QR Code 產生失敗，改用精簡網址：', err);
-    new window.QRCode(dom.qrCodeContainer, {
-      text: state.qrContext.laypersonUrl || window.location.href,
-      width: 200,
-      height: 200,
+    console.warn('QR Code 產生失敗，改用精簡容量：', err);
+    new window.QRCode(container, {
+      text: text.slice(0, 120),
+      width: size,
+      height: size,
       colorDark: '#1D2926',
       colorLight: '#FFFFFF',
       correctLevel: window.QRCode.CorrectLevel.L,
@@ -1300,39 +1495,45 @@ function renderQrCode(text) {
   }
 }
 
-async function copyQrSummaryText() {
-  const linkStr = state.qrContext.mode === 'pubmed'
-    ? state.qrContext.pubmedUrl
-    : state.qrContext.laypersonUrl;
-  const textToCopy = `${state.qrContext.summaryText}\n\n閱讀連結：${linkStr}`;
-  const labelEl = dom.qrCopyBtn.querySelector('span');
-  try {
-    await navigator.clipboard.writeText(textToCopy);
-    labelEl.textContent = '已複製衛教內容！';
-    setTimeout(() => {
-      labelEl.textContent = '複製衛教文字';
-    }, 2000);
-  } catch {
-    labelEl.textContent = '複製失敗，請手動選取';
+async function handleModalDownload() {
+  if (state.qrContext.mode === 'poster') {
+    if (typeof window.html2canvas !== 'function') {
+      alert('圖卡匯出元件載入中，請稍候再試。');
+      return;
+    }
+    const originalText = dom.qrDownloadLabel.textContent;
+    dom.qrDownloadLabel.textContent = '正在產生圖卡…';
+    dom.qrDownloadBtn.disabled = true;
+    try {
+      const canvas = await window.html2canvas(dom.handoutPosterCard, {
+        scale: 2,
+        backgroundColor: null,
+        useCORS: true,
+      });
+      const link = document.createElement('a');
+      link.href = canvas.toDataURL('image/png');
+      link.download = `OT-一分鐘衛教圖卡-${Date.now()}.png`;
+      link.click();
+    } finally {
+      dom.qrDownloadLabel.textContent = originalText;
+      dom.qrDownloadBtn.disabled = false;
+    }
+    return;
   }
-}
 
-function downloadQrImage() {
   const canvas = dom.qrCodeContainer.querySelector('canvas');
   const img = dom.qrCodeContainer.querySelector('img');
   let dataUrl = '';
-
   if (canvas) {
     dataUrl = canvas.toDataURL('image/png');
   } else if (img && img.src) {
     dataUrl = img.src;
   }
-
   if (!dataUrl) return;
 
   const link = document.createElement('a');
   link.href = dataUrl;
-  link.download = `OT-衛教QR-${Date.now()}.png`;
+  link.download = `OT-QR-${Date.now()}.png`;
   link.click();
 }
 

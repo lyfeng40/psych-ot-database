@@ -558,7 +558,7 @@ select:focus-visible {
   min-height: 46px;
 }
 
-/* 標籤篩選列 */
+/* 標籤篩選列（預設收合） */
 .tag-filter-row {
   display: flex;
   flex-wrap: wrap;
@@ -567,6 +567,15 @@ select:focus-visible {
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px dashed rgba(91, 122, 114, 0.2);
+}
+
+.tag-filter-row[hidden] {
+  display: none;
+}
+
+.btn-filter-toggle {
+  min-height: 46px;
+  white-space: nowrap;
 }
 
 .tag-filter-label {
@@ -683,6 +692,12 @@ select:focus-visible {
   background: var(--morandi-green-soft);
   color: var(--morandi-green-dark);
   border: 1px solid rgba(91, 122, 114, 0.22);
+}
+
+.badge-pinned {
+  background: var(--amber-bg);
+  color: var(--amber-text);
+  border: 1px solid var(--amber-border);
 }
 
 .badge-date {
@@ -965,6 +980,118 @@ select:focus-visible {
   white-space: pre-line;
 }
 
+/* PICO 四行條列對齊 */
+.pico-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pico-row {
+  display: grid;
+  grid-template-columns: 2.1em 1fr;
+  align-items: start;
+  gap: 8px;
+}
+
+.pico-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85em;
+  height: 1.85em;
+  border-radius: 7px;
+  background: var(--morandi-green);
+  color: #FFFFFF;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.pico-val {
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+/* 風琴式摺頁 (Accordion) */
+details.accordion-block {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+summary.accordion-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  user-select: none;
+}
+
+summary.accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+.accordion-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--morandi-green-dark);
+}
+
+.accordion-summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.accordion-count {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(91, 122, 114, 0.12);
+  color: var(--morandi-green-dark);
+}
+
+.accordion-chevron {
+  width: 16px;
+  height: 16px;
+  transition: transform var(--transition-fast);
+}
+
+details.accordion-block[open] .accordion-chevron {
+  transform: rotate(180deg);
+}
+
+.accordion-body {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(91, 122, 114, 0.2);
+}
+
+/* 分頁載入更多按鈕 */
+.load-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 28px;
+}
+
+.load-more-wrap[hidden] {
+  display: none;
+}
+
+.load-more-btn {
+  padding: 12px 28px;
+  border-radius: var(--radius-pill);
+  font-size: 0.96rem;
+  min-width: 240px;
+}
+
 /* 應用標籤列 */
 .card-tags {
   display: flex;
@@ -1098,7 +1225,7 @@ dialog.qr-dialog {
   border: none;
   border-radius: 20px;
   background: transparent;
-  max-width: 460px;
+  max-width: 560px;
   width: calc(100% - 32px);
   box-shadow: 0 24px 60px rgba(20, 36, 32, 0.25);
 }
@@ -1271,6 +1398,151 @@ dialog.qr-dialog::backdrop {
 
 .qr-dialog-footer .btn {
   flex: 1;
+}
+
+/* 莫蘭迪綠衛教圖文卡（支援 html2canvas 匯出 PNG） */
+.poster-preview-wrap {
+  width: 100%;
+}
+
+.poster-preview-wrap[hidden],
+.pure-qr-wrap[hidden] {
+  display: none;
+}
+
+.pure-qr-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.handout-poster-card {
+  text-align: left;
+  background: linear-gradient(155deg, #F4F8F6 0%, #EBF1EF 55%, #E7F4F4 100%);
+  border: 2px solid #5B7A72;
+  border-radius: 16px;
+  padding: 20px;
+  color: #1D2926;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.poster-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.poster-brand-pill {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #5B7A72;
+  color: #FFFFFF;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.poster-quarter-pill {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #357A7A;
+  background: #FFFFFF;
+  border: 1px solid rgba(74, 155, 155, 0.4);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.poster-title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #1D2926;
+}
+
+.poster-section {
+  background: #FFFFFF;
+  border-radius: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(91, 122, 114, 0.2);
+}
+
+.poster-section-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #435C55;
+  margin-bottom: 6px;
+}
+
+.poster-classroom-text {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.65;
+  color: #1D2926;
+}
+
+.poster-habits-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.poster-habits-list li {
+  display: grid;
+  grid-template-columns: 1.5em 1fr;
+  align-items: start;
+  gap: 4px;
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+
+.poster-habits-list .p-idx {
+  font-weight: 700;
+  color: #357A7A;
+}
+
+.poster-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(91, 122, 114, 0.35);
+}
+
+.poster-footer-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.78rem;
+  color: #465752;
+}
+
+.poster-footer-note strong {
+  color: #1D2926;
+  font-size: 0.84rem;
+}
+
+.poster-mini-qr {
+  background: #FFFFFF;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(91, 122, 114, 0.25);
+  flex-shrink: 0;
+}
+
+.poster-mini-qr img,
+.poster-mini-qr canvas {
+  display: block;
 }
 
 /* ==========================================================================
