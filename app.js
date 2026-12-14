@@ -834,7 +834,30 @@ function buildEvidenceCard(item, cardId, idx = 0) {
   article.dataset.cardId = cardId;
 
   const trackBHtml = renderTrackB(item['軌道B_史考特白話衛教版'], cardId);
-  const trackAHtml = renderTrackA(item['軌道A_臨床評讀版']);
+  const trackACleaned = cleanClinicalText((item['軌道A_臨床評讀版'] || '').trim());
+  const clinicalSections = parseClinicalSections(trackACleaned);
+  const trackAHtml = renderTrackA(item['軌道A_臨床評讀版'], clinicalSections);
+
+  const specList = clinicalSections.specs
+    ? clinicalSections.specs.split(/[｜|]+/).map((s) => s.trim()).filter(Boolean)
+    : [];
+
+  const titleBlockHtml = clinicalSections.hookQuestion
+    ? `
+      <h2 class="card-hook-title">${escapeHtml(clinicalSections.hookQuestion)}</h2>
+      <p class="card-paper-subtitle">${escapeHtml(item['論文標題'] || '未命名實證文章')}</p>
+      ${specList.length > 0
+        ? `<div class="spec-badges">${specList.map((s) => `<span class="spec-badge">${escapeHtml(s)}</span>`).join('')}</div>`
+        : ''
+      }
+    `
+    : `
+      <h2 class="card-title">${escapeHtml(item['論文標題'] || '未命名實證文章')}</h2>
+      ${specList.length > 0
+        ? `<div class="spec-badges">${specList.map((s) => `<span class="spec-badge">${escapeHtml(s)}</span>`).join('')}</div>`
+        : ''
+      }
+    `;
 
   article.innerHTML = `
     <div class="card-top-bar">
@@ -854,7 +877,7 @@ function buildEvidenceCard(item, cardId, idx = 0) {
     </div>
 
     <div class="card-title-block">
-      <h2 class="card-title">${escapeHtml(item['論文標題'] || '未命名實證文章')}</h2>
+      ${titleBlockHtml}
       ${item['期刊與發表時間']
       ? `<p class="card-journal"><i data-lucide="book-marked" aria-hidden="true"></i><span>${escapeHtml(item['期刊與發表時間'])}</span></p>`
       : ''
@@ -1039,14 +1062,14 @@ function cleanClinicalText(text) {
 
 /**
  * 嚴格編號清單拆解：
- * 僅於「字串開頭」、「換行後」或「中文句號。/分號；/; 後」出現的 1. 2. 3.（且後面非數字）才視為新項目，
- * 避免 MD = 4.63、P = 0.07、p < 0.05 等小數點被誤切。
+ * 只允許位於「行首」或「換行符號 \n 之後」、且點號後方接空白（或非數字）的 1. 2. 3. 才切分成清單項目，
+ * 徹底避免 MD = 4.63、P = 0.07、I² = 71.0% 或括號數字被誤切。
  */
 function parseNumberedItems(rawText) {
   const text = String(rawText || '').trim();
   if (!text) return [];
 
-  const splitRegex = /(?:^|(?<=[\n。；;]))\s*(\d{1,2})[.、)）](?!\d)\s*/g;
+  const splitRegex = /(?:^|\n)\s*(\d{1,2})[.、](?=\s|[^\d.\s])\s*/g;
   const matches = [...text.matchAll(splitRegex)];
 
   if (matches.length >= 2 || (matches.length === 1 && matches[0].index === 0)) {
@@ -1054,7 +1077,7 @@ function parseNumberedItems(rawText) {
     for (let i = 0; i < matches.length; i += 1) {
       const start = matches[i].index + matches[i][0].length;
       const end = i + 1 < matches.length ? matches[i + 1].index : text.length;
-      const segment = text.slice(start, end).replace(/[；;]\s*$/, '').trim();
+      const segment = text.slice(start, end).trim();
       if (segment) items.push(segment);
     }
     if (items.length > 0) return items;
@@ -1169,24 +1192,28 @@ function renderTrackB(rawText, cardId) {
 }
 
 /**
- * 強制將 P：、I：、C：、O：（含全形/半形冒號）拆分為結構化 4 行條列
+ * 強制將 P、I（介入組）、C（對照組）、O（主要成效）（相容舊版 P：/I：/C：/O：）
+ * 渲染為：P 佔滿一行、I 與 C 左右雙欄色塊對比、O 置於下方收尾。
  */
 function renderPicoRows(picoRaw) {
   const text = String(picoRaw || '').trim();
   if (!text) return '<p>暫無 PICO 資料</p>';
 
+  const markerLookahead = '(?=[PICO](?:\\s*[（(][^）)]*[）)])?\\s*[：:])';
   const normalized = text
-    .replace(/[｜|]\s*(?=[PICO]\s*[：:])/gi, '\n')
-    .replace(/\s+(?=[PICO]\s*[：:])/gi, '\n');
+    .replace(new RegExp(`[｜|]\\s*${markerLookahead}`, 'gi'), '\n')
+    .replace(new RegExp(`\\s+${markerLookahead}`, 'gi'), '\n');
 
   const lines = normalized.split(/\n+/).map((l) => l.trim()).filter(Boolean);
   const picoMap = new Map();
   const extraLines = [];
 
   lines.forEach((line) => {
-    const m = line.match(/^([PICO])\s*[：:]\s*(.+)$/i);
+    const m = line.match(/^([PICO])(?:\s*[（(]([^）)]*)[）)])?\s*[：:]\s*(.+)$/i);
     if (m) {
-      picoMap.set(m[1].toUpperCase(), m[2].trim());
+      const key = m[1].toUpperCase();
+      const subLabel = m[2] ? m[2].trim() : '';
+      picoMap.set(key, { label: subLabel, value: m[3].trim() });
     } else {
       extraLines.push(line);
     }
@@ -1196,32 +1223,62 @@ function renderPicoRows(picoRaw) {
     return `<p>${escapeHtml(text)}</p>`;
   }
 
-  const keys = ['P', 'I', 'C', 'O'];
+  const pEntry = picoMap.get('P');
+  const iEntry = picoMap.get('I');
+  const cEntry = picoMap.get('C');
+  const oEntry = picoMap.get('O');
+
   return `
-    <div class="pico-rows">
-      ${keys
-        .filter((k) => picoMap.has(k))
-        .map(
-          (k) => `
-          <div class="pico-row">
-            <span class="pico-key">${k}</span>
-            <span class="pico-val">${escapeHtml(picoMap.get(k))}</span>
-          </div>
-        `
-        )
-        .join('')}
+    <div class="pico-structured">
+      ${pEntry
+        ? `<div class="pico-p-row">
+            <div class="pico-row">
+              <span class="pico-key">P</span>
+              <span class="pico-val">${escapeHtml(pEntry.value)}</span>
+            </div>
+          </div>`
+        : ''
+      }
+      ${(iEntry || cEntry)
+        ? `<div class="pico-ic-grid">
+            ${iEntry
+              ? `<div class="pico-ic-card is-intervention">
+                  <span class="pico-ic-label">I｜${escapeHtml(iEntry.label || '介入組')}</span>
+                  <span class="pico-ic-text">${escapeHtml(iEntry.value)}</span>
+                </div>`
+              : ''
+            }
+            ${cEntry
+              ? `<div class="pico-ic-card is-control">
+                  <span class="pico-ic-label">C｜${escapeHtml(cEntry.label || '對照組')}</span>
+                  <span class="pico-ic-text">${escapeHtml(cEntry.value)}</span>
+                </div>`
+              : ''
+            }
+          </div>`
+        : ''
+      }
+      ${oEntry
+        ? `<div class="pico-o-box">
+            <div class="pico-row">
+              <span class="pico-key">O</span>
+              <span class="pico-val">${escapeHtml(oEntry.value)}</span>
+            </div>
+          </div>`
+        : ''
+      }
       ${extraLines.map((l) => `<p>${escapeHtml(l)}</p>`).join('')}
     </div>
   `;
 }
 
-function renderTrackA(rawText) {
+function renderTrackA(rawText, preParsedSections = null) {
   const text = cleanClinicalText((rawText || '').trim());
   if (!text) {
     return `<div class="clinical-block"><p>暫無臨床評讀內容。</p></div>`;
   }
 
-  const sections = parseClinicalSections(text);
+  const sections = preParsedSections || parseClinicalSections(text);
   const critiqueItems = sections.critique ? parseNumberedItems(sections.critique) : [];
   const translationItems = sections.translation ? parseNumberedItems(sections.translation) : [];
 
@@ -1290,11 +1347,15 @@ function parseClinicalSections(text) {
     return text.slice(startIdx, endIdx).trim();
   };
 
+  const pHook = /(?:【\s*一句話核心提問\s*】|一句話核心提問\s*[：:])/;
+  const pSpecs = /(?:【\s*研究規格\s*】|研究規格\s*[：:])/;
   const pPico = /(?:【\s*PICO\s*速覽\s*】|PICO\s*速覽\s*[：:])/i;
   const pCritique = /(?:【\s*(?:治療師點評|治療師的犀利質疑)\s*】|(?:治療師點評|治療師的犀利質疑)\s*[：:])/;
   const pTranslation = /(?:【\s*(?:臨床轉譯|臨床轉化建議)\s*】|(?:臨床轉譯|臨床轉化建議)\s*[：:])/;
 
   return {
+    hookQuestion: extract(pHook, [pSpecs, pPico, pCritique, pTranslation]),
+    specs: extract(pSpecs, [pPico, pCritique, pTranslation]),
     pico: extract(pPico, [pCritique, pTranslation]),
     critique: extract(pCritique, [pTranslation]),
     translation: extract(pTranslation, []),

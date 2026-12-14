@@ -767,6 +767,42 @@ select:focus-visible {
   color: var(--text-primary);
 }
 
+.card-hook-title {
+  margin: 0;
+  font-size: 1.22rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--morandi-green-dark);
+}
+
+.card-paper-subtitle {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.spec-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.spec-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--tiffany-blue-soft);
+  color: var(--tiffany-blue-dark);
+  border: 1px solid rgba(74, 155, 155, 0.28);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .card-journal {
   margin: 0;
   font-size: 0.88rem;
@@ -1011,6 +1047,77 @@ select:focus-visible {
 .pico-val {
   color: var(--text-primary);
   min-width: 0;
+}
+
+/* PICO 介入與對照左右雙欄色塊 */
+.pico-structured {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pico-p-row {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(235, 241, 239, 0.7);
+  border: 1px solid rgba(91, 122, 114, 0.18);
+}
+
+.pico-ic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .pico-ic-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pico-ic-card {
+  padding: 11px 13px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pico-ic-card.is-intervention {
+  background: rgba(231, 244, 244, 0.88);
+  border: 1px solid rgba(74, 155, 155, 0.32);
+  border-top: 3px solid var(--tiffany-blue);
+}
+
+.pico-ic-card.is-control {
+  background: rgba(245, 243, 236, 0.92);
+  border: 1px solid rgba(91, 122, 114, 0.22);
+  border-top: 3px solid var(--morandi-green);
+}
+
+.pico-ic-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--morandi-green-dark);
+}
+
+.pico-ic-card.is-intervention .pico-ic-label {
+  color: var(--tiffany-blue-dark);
+}
+
+.pico-ic-text {
+  font-size: 0.94rem;
+  line-height: 1.65;
+  color: var(--text-primary);
+}
+
+.pico-o-box {
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(235, 241, 239, 0.85), rgba(231, 244, 244, 0.72));
+  border: 1px solid rgba(74, 155, 155, 0.28);
+  border-left: 4px solid var(--tiffany-blue);
 }
 
 /* 風琴式摺頁 (Accordion) */
