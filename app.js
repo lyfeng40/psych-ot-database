@@ -1,10 +1,10 @@
 /**
- * 精神科職能治療・實證新知與政策資料庫
- * 純前端靜態應用（支援 GitHub Pages 部署）
+- 精神科職能治療・實證新知與政策資料庫
+- 純前端靜態應用（支援 GitHub Pages 部署）
  */
 
 /* ==========================================================================
-   1. 設定區：支援 Google Sheets 公開端點 (SHEET_ID) 與 GAS Web App (GAS_API_URL)
+1. 設定區：支援 Google Sheets 公開端點 (SHEET_ID) 與 GAS Web App (GAS_API_URL)
    ========================================================================== */
 // 方式 A：Google Sheets (OT_Knowledge_Base) 公開讀取端點（若已填寫 SHEET_ID 將優先使用）
 const SHEET_ID = '【貼上你的 OT_Knowledge_Base Google Sheet ID】';
@@ -21,14 +21,14 @@ const CORE_CATEGORY_FILTERS = [
   '國內衛福部/學會政策',
 ];
 
-const CACHE_KEY = 'psych_ot_db_cache_v1';
+const CACHE_KEY = 'psych_ot_db_cache_v2';
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 分鐘 localStorage 快取
 const FONT_PREF_KEY = 'psych_ot_large_font_v1';
 const HABIT_STATE_KEY = 'psych_ot_habit_checks_v1';
 const PAGE_SIZE = 6; // 每頁顯示 6 筆（3 排雙欄 Bento Grid）
 
 /* ==========================================================================
-   2. 應用程式狀態
+2. 應用程式狀態
    ========================================================================== */
 const state = {
   activeTab: 'evidence', // 'evidence' | 'policies'
@@ -55,7 +55,7 @@ const state = {
 };
 
 /* ==========================================================================
-   3. 示範資料（僅於尚未設定 GAS_API_URL 時供預覽測試使用）
+3. 示範資料（僅於尚未設定 GAS_API_URL 時供預覽測試使用）
    ========================================================================== */
 const DEMO_DATA = {
   evidence: [
@@ -164,6 +164,7 @@ P：社區輕中度失智症長者及其主要照顧者 (n=110 對)｜I：12 週
       '150字核心摘要': '衛福部公布「長照 3.0」精神失能與失智整合試辦計畫修正草案，擴大將慢性精神病患納入居家及社區復能服務對象，並新增職能治療師跨專業聯合訪視之給付碼別，預計於明年第一季起在六都及重點縣市率先試辦，強化出院準備與社區據點無縫接軌。',
       '臨床與計畫申請影響評估': '【高影響】精神科出院準備小組可主動篩選符合失能或失智評估之慢性個案轉介長照復能；本院/據點亦可評估申請明年「社區精神復能整合試辦補助」，提前盤點 OT 居家訪視人力與評量表單。',
       '原文連結': 'https://1966.gov.tw/',
+      '狀態': '已發布',
     },
     {
       '日期': '2026-11-22',
@@ -172,6 +173,7 @@ P：社區輕中度失智症長者及其主要照顧者 (n=110 對)｜I：12 週
       '150字核心摘要': '健保署公告修訂精神科日間留院與社區復健中心「職能治療團體治療」申報規範，明確定義高強度認知復健與支持性就業準備之紀錄要件，強調須於病歷中呈現具體可量化之職能表現目標與家屬衛教追蹤紀錄，新制自下月一日起正式生效。',
       '臨床與計畫申請影響評估': '【實務提醒】請臨床治療師與實習生調整團體紀錄模板，務必補齊「個別化職能目標」與「家屬衛教回饋」欄位，避免核刪風險；亦可直接搭配本系統之衛教 QR Code 作為衛教佐證。',
       '原文連結': 'https://www.nhi.gov.tw/',
+      '狀態': '已發布',
     },
     {
       '日期': '2026-11-10',
@@ -180,12 +182,13 @@ P：社區輕中度失智症長者及其主要照顧者 (n=110 對)｜I：12 週
       '150字核心摘要': '心理健康司啟動「社區心理衛生中心職能復健與同儕支持擴充方案」，鼓勵醫療院所與地方心衛中心合作，針對社區中重複住院風險較高之個案，提供每週至少一次之到宅職能生活重建與家屬支持團體，單一計畫最高補助金額調升至兩百萬元。',
       '臨床與計畫申請影響評估': '【計畫申請機會】適合結合本團隊「居家微習慣」衛教包撰寫跨機構合作計畫書，申請重點在於呈現「降低再住院率」與「照顧者負荷減輕」之雙重指標。',
       '原文連結': 'https://dep.mohw.gov.tw/DOMHAOH/',
+      '狀態': '已發布',
     },
   ],
 };
 
 /* ==========================================================================
-   4. DOM 元素參照
+4. DOM 元素參照
    ========================================================================== */
 const dom = {
   html: document.documentElement,
@@ -242,7 +245,7 @@ const dom = {
 };
 
 /* ==========================================================================
-   5. 初始化與事件綁定
+5. 初始化與事件綁定
    ========================================================================== */
 document.addEventListener('DOMContentLoaded', () => {
   initAccessibilityFontMode();
@@ -324,7 +327,7 @@ function bindEvents() {
 }
 
 /* ==========================================================================
-   6. 無障礙大字體模式 (20px+)
+6. 無障礙大字體模式 (20px+)
    ========================================================================== */
 function initAccessibilityFontMode() {
   const saved = localStorage.getItem(FONT_PREF_KEY) === 'true';
@@ -343,7 +346,7 @@ function applyFontSizeMode(enabled) {
 }
 
 /* ==========================================================================
-   7. 資料讀取與 localStorage 10 分鐘快取
+7. 資料讀取與 localStorage 10 分鐘快取
    ========================================================================== */
 function isPlaceholderValue(val) {
   return !val || String(val).includes('【貼上你的');
@@ -387,6 +390,7 @@ function normalizeSheetRows(rows) {
         '150字核心摘要': row['150字核心摘要'] || row['家屬衛教白話版'] || row['標題'] || '',
         '臨床與計畫申請影響評估': row['臨床與計畫申請影響評估'] || row['臨床專業評讀版'] || '',
         '原文連結': row['原文連結'] || '',
+        '狀態': row['狀態'] || '已發布',
       });
     } else {
       evidence.push({
@@ -517,7 +521,7 @@ function applyLoadedData(rawData, statusLabel, isOffline) {
   const rawEvidence = Array.isArray(rawData.evidence) ? rawData.evidence : [];
   const rawPolicies = Array.isArray(rawData.policies) ? rawData.policies : [];
 
-  // 過濾公開狀態，並將「精選置頂」排在最前面
+  // 實證庫：過濾公開狀態，並將「精選置頂」排在最前面
   const publishedEvidence = rawEvidence
     .filter((item) => isPublished(item['公開狀態']))
     .map((item, idx) => ({
@@ -530,8 +534,21 @@ function applyLoadedData(rawData, statusLabel, isOffline) {
       return a._origIdx - b._origIdx;
     });
 
+  // 政策快訊：過濾掉「已封存」，並將「精選置頂」排在最前面（雙重保險）
+  const activePolicies = rawPolicies
+    .filter((item) => String(item['狀態'] || '').trim() !== '已封存')
+    .map((item, idx) => ({
+      ...item,
+      _isPinned: isPinnedStatus(item['狀態']),
+      _origIdx: idx,
+    }))
+    .sort((a, b) => {
+      if (a._isPinned !== b._isPinned) return a._isPinned ? -1 : 1;
+      return a._origIdx - b._origIdx;
+    });
+
   state.evidence = publishedEvidence;
-  state.policies = rawPolicies;
+  state.policies = activePolicies;
   state.evidenceLimit = PAGE_SIZE;
   state.policiesLimit = PAGE_SIZE;
 
@@ -604,7 +621,7 @@ function hideBanner() {
 }
 
 /* ==========================================================================
-   8. 分頁切換、標籤生成與篩選邏輯
+8. 分頁切換、標籤生成與篩選邏輯
    ========================================================================== */
 function switchTab(tabName) {
   state.activeTab = tabName;
@@ -697,7 +714,7 @@ function resetFilters() {
 }
 
 /* ==========================================================================
-   9. 渲染骨架屏與卡片內容
+9. 渲染骨架屏與卡片內容
    ========================================================================== */
 function renderSkeletons() {
   const targetGrid = state.activeTab === 'evidence' ? dom.evidenceGrid : dom.policiesGrid;
@@ -1001,13 +1018,20 @@ function renderPolicyCards() {
     const article = document.createElement('article');
     article.className = 'bento-card';
     const sourceUrl = sanitizeUrl(item['原文連結']);
+    const sourceName = String(item['來源單位'] || '').trim();
+    const categoryName = String(item['事件分類'] || '').trim();
+    const formattedDate = formatTaiwanDate(item['日期']);
+    const isPinned = Boolean(item._isPinned || isPinnedStatus(item['狀態']));
+    const originBtnLabel = sourceName ? `閱讀原文｜${sourceName} ↗` : '閱讀原文｜官方來源 ↗';
 
     article.innerHTML = `
-      <div class="card-top-bar">
+      <div class="card-top-bar policy-top-bar">
         <div class="card-meta-badges">
-          ${item['來源單位'] ? `<span class="badge badge-source">${escapeHtml(item['來源單位'])}</span>` : ''}
-          ${item['事件分類'] ? `<span class="badge badge-category">${escapeHtml(item['事件分類'])}</span>` : ''}
+          ${isPinned ? `<span class="badge badge-pinned">📌 精選置頂</span>` : ''}
+          ${sourceName ? `<span class="badge badge-source">${escapeHtml(sourceName)}</span>` : ''}
+          ${categoryName ? `<span class="badge badge-category">${escapeHtml(categoryName)}</span>` : ''}
         </div>
+        ${formattedDate ? `<time class="policy-date-subtle">${escapeHtml(formattedDate)}</time>` : ''}
       </div>
 
       <div class="classroom-box">
@@ -1028,11 +1052,10 @@ function renderPolicyCards() {
 
       <div class="card-actions">
         ${sourceUrl
-        ? `<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-                <i data-lucide="external-link" aria-hidden="true"></i>
-                <span>查看官方原文</span>
+        ? `<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-policy-origin">
+                <span>${escapeHtml(originBtnLabel)}</span>
               </a>`
-        : `<button type="button" class="btn btn-outline" disabled>尚未提供官方原文連結</button>`
+        : `<button type="button" class="btn btn-outline btn-policy-origin" disabled>尚未提供官方原文連結</button>`
       }
       </div>
     `;
@@ -1048,7 +1071,7 @@ function renderPolicyCards() {
 }
 
 /* ==========================================================================
-   10. 軌道 A / 軌道 B 內容結構化解析與懸掛縮排清單
+10. 軌道 A / 軌道 B 內容結構化解析與懸掛縮排清單
    ========================================================================== */
 function cleanClinicalText(text) {
   return String(text || '')
@@ -1061,9 +1084,9 @@ function cleanClinicalText(text) {
 }
 
 /**
- * 嚴格編號清單拆解：
- * 只允許位於「行首」或「換行符號 \n 之後」、且點號後方接空白（或非數字）的 1. 2. 3. 才切分成清單項目，
- * 徹底避免 MD = 4.63、P = 0.07、I² = 71.0% 或括號數字被誤切。
+- 嚴格編號清單拆解：
+- 只允許位於「行首」或「換行符號 \n 之後」、且點號後方接空白（或非數字）的 1. 2. 3. 才切分成清單項目，
+- 徹底避免 MD = 4.63、P = 0.07、I² = 71.0% 或括號數字被誤切。
  */
 function parseNumberedItems(rawText) {
   const text = String(rawText || '').trim();
@@ -1192,8 +1215,8 @@ function renderTrackB(rawText, cardId) {
 }
 
 /**
- * 強制將 P、I（介入組）、C（對照組）、O（主要成效）（相容舊版 P：/I：/C：/O：）
- * 渲染為：P 佔滿一行、I 與 C 左右雙欄色塊對比、O 置於下方收尾。
+- 強制將 P、I（介入組）、C（對照組）、O（主要成效）（相容舊版 P：/I：/C：/O：）
+- 渲染為：P 佔滿一行、I 與 C 左右雙欄色塊對比、O 置於下方收尾。
  */
 function renderPicoRows(picoRaw) {
   const text = String(picoRaw || '').trim();
@@ -1363,7 +1386,7 @@ function parseClinicalSections(text) {
 }
 
 /* ==========================================================================
-   11. 衛教圖文卡 (html2canvas) / 純文字 QR Code / PubMed 原文 QR Code
+11. 衛教圖文卡 (html2canvas) / 純文字 QR Code / PubMed 原文 QR Code
    ========================================================================== */
 function openShareModal(item, pubmedUrl, laypersonUrl, initialMode = 'poster') {
   const title = item['論文標題'] || '精神科職能治療衛教單張';
@@ -1599,7 +1622,7 @@ async function handleModalDownload() {
 }
 
 /**
- * Safari 尚不支援 <dialog closedby="any"> 時的漸進增強 Light-Dismiss 備援
+- Safari 尚不支援 <dialog closedby="any"> 時的漸進增強 Light-Dismiss 備援
  */
 function initDialogLightDismissFallback() {
   if (!('closedBy' in HTMLDialogElement.prototype)) {
@@ -1622,7 +1645,7 @@ function initDialogLightDismissFallback() {
 }
 
 /* ==========================================================================
-   12. 工具函式
+12. 工具函式
    ========================================================================== */
 function resolvePubMedUrl(raw) {
   if (!raw) return '';
