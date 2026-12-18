@@ -1732,3 +1732,32 @@ body.layperson-mode .bento-card {
     padding: 18px;
   }
 }
+
+/* ==========================================================================
+   政策卡片手機優化（右上角極淡日期＋底部完整閱讀原文按鈕）
+   ========================================================================== */
+.card-top-bar.policy-top-bar {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.policy-date-subtle {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  opacity: 0.62;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-top: 3px;
+  line-height: 1.4;
+}
+
+.btn-policy-origin {
+  width: 100%;
+  min-height: 44px;
+  text-align: center;
+  line-height: 1.35;
+}
